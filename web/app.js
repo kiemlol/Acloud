@@ -1,11 +1,14 @@
 // Acloud dashboard. Server files stay in the runtime's account-specific OPFS
 // directory. Only UI preferences are kept in localStorage.
+import { fileBrowser } from './file-view.js';
 import * as rt from './runtime.js';
 import { landscape } from './scene.js';
 
 const $ = id => document.getElementById(id);
 const all = selector => [...document.querySelectorAll(selector)];
 const icons = {
+  search:'M19 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0m-2 6 5 5',
+  document:'M14 2H5v20h14V7zM14 2v6h5M9 12h6M9 16h6',
   grid:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
   terminal:'M3 4h18v16H3zM7 9l3 3-3 3m6 0h4',
   users:'M15 21v-2a5 5 0 0 0-5-5H7a5 5 0 0 0-5 5v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M16 4a4 4 0 0 1 0 7m2 4q4 1 4 6',
@@ -28,11 +31,14 @@ const icons = {
   download:'M12 3v12m-5-5 5 5 5-5M3 16v5h18v-5',upload:'M12 15V3m-5 5 5-5 5 5M3 16v5h18v-5',
   folder:'M2 5h8l2 3h10v12H2z',info:'M22 12a10 10 0 1 0-20 0 10 10 0 0 0 20 0M12 11v5m0-9h.01',
 };
-for (const el of all('[data-icon]')) {
-  const icon = el.dataset.icon;
-  el.insertAdjacentHTML('afterbegin', `<svg aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="${['play','stop'].includes(icon) ? 'currentColor' : 'none'}"><path d="${icons[icon]}"/></svg>`);
+function glyph(icon) {
+  const template = document.createElement('template');
+  template.innerHTML = `<svg aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="${['play','stop'].includes(icon) ? 'currentColor' : 'none'}"><path d="${icons[icon]}"/></svg>`;
+  return template.content.firstElementChild;
 }
+for (const el of all('[data-icon]')) el.prepend(glyph(el.dataset.icon));
 landscape($('scene'));
+const filePanel = fileBrowser(size, glyph);
 
 let account = 'local';
 let playerDomain;
@@ -129,6 +135,7 @@ function drawer(open) {
 }
 let loadingConfig = Promise.resolve();
 function show(view) {
+  if (page === 'files') filePanel.hide();
   page = view;
   drawer(false);
   for (const el of all('[data-view]')) el.hidden = !el.dataset.view.split(' ').includes(view);
@@ -143,6 +150,7 @@ function show(view) {
   $('console').scrollTop = $('console').scrollHeight;
   window.scrollTo(0, 0);
   if (page === 'config') { updateResources(); loadingConfig = loadConfig(); }
+  if (page === 'files') filePanel.show(selected());
   if (page === 'backups') folderInfo().catch(failure);
 }
 function size(bytes) {
@@ -311,6 +319,7 @@ async function refresh(id = selected()) {
   controls();
 }
 async function switchServer(id) {
+  if (page === 'files') filePanel.hide();
   await refresh(id);
   const memory = Number(pref('memory:'+selected()));
   $('memory').value = rt.MEMORY_CHOICES.includes(memory) ? String(memory) : '';
@@ -326,6 +335,7 @@ async function switchServer(id) {
   text('warning', '');
   $('warning').hidden = true;
   if (page === 'config') loadingConfig = loadConfig();
+  if (page === 'files') filePanel.show(selected());
   if (page === 'backups') await folderInfo();
 }
 async function create(name) {
@@ -404,6 +414,7 @@ function onEvent(e) {
       runningSince = Date.now();
       text('time-caption', 'Từ ' + stamp());
       status('Đang chạy', 'running');
+      if (page === 'files') filePanel.show(selected());
       refreshStorage();
       controls();
       break;
@@ -440,6 +451,7 @@ async function ended(code, error) {
   await refresh();
   refreshStorage();
   updateResources();
+  if (page === 'files') filePanel.show(selected());
   if (restart) await start();
   else if (page === 'config') loadingConfig = loadConfig();
 }

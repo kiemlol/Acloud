@@ -20,6 +20,7 @@
       <button data-page="performance" data-icon="pulse">Hiệu suất</button>
       <div class="group">Quản lý</div>
       <button data-page="config" data-icon="sliders" id="settings">Cấu hình</button>
+      <button data-page="files" data-icon="folder">Tệp</button>
       <button data-page="backups" data-icon="archive">Sao lưu</button>
     </nav>
     <div class="spacer"></div>
@@ -124,6 +125,20 @@
         </form>
         <hr><button class="danger" id="remove" data-icon="trash">Xóa máy chủ</button>
       </article>
+      <article class="card file-browser" data-view="files" hidden>
+        <div class="file-tools">
+          <div class="file-path" id="file-path" role="group" aria-label="Đường dẫn"></div>
+          <label class="file-search"><i data-icon="search"></i><input type="search" id="file-search" placeholder="Tìm trong thư mục" aria-label="Tìm trong thư mục" autocomplete="off" spellcheck="false"></label>
+          <button id="file-refresh" data-icon="restart" aria-label="Làm mới" title="Làm mới"></button>
+        </div>
+        <div class="file-head"><strong id="file-count" aria-live="polite"></strong>
+          <select id="file-order" aria-label="Sắp xếp"><option value="asc">Tên A–Z</option><option value="desc">Tên Z–A</option></select>
+        </div>
+        <div id="file-list"></div>
+        <div id="file-empty" role="status"></div>
+        <div id="file-pages" hidden><button id="file-prev" aria-label="Trang trước">‹</button><span id="file-page"></span><button id="file-next" aria-label="Trang sau">›</button></div>
+        <div class="file-foot" data-icon="info">Tệp được lưu trong trình duyệt này. Dừng máy chủ để tải từng tệp xuống.</div>
+      </article>
       <article class="card panel" data-view="backups" hidden>
         <h3 data-icon="archive">Sao lưu và khôi phục</h3>
         <p class="muted">Dữ liệu ở trong trình duyệt này. Bản sao toàn bộ máy chủ có cả khóa riêng của relay. Chỉ lưu ở nơi bạn tin cậy.</p>
@@ -135,6 +150,13 @@
       <p class="foot" id="hint" data-icon="info">Giữ tab này mở trong khi chơi. Thế giới được lưu trên thiết bị của bạn.</p>
     </section>
   </main>
+  <dialog id="file-view" aria-labelledby="file-name">
+    <h3><span id="file-name"></span><button class="icon" aria-label="Đóng" data-close>✕</button></h3>
+    <div class="muted" id="file-meta"></div>
+    <p id="file-message" role="status"></p>
+    <pre id="file-text" tabindex="0" hidden></pre>
+    <div class="actions"><button data-close>Đóng</button><button id="file-download" class="primary" data-icon="download" hidden>Tải xuống</button></div>
+  </dialog>
   <dialog id="security" aria-labelledby="security-title">
     <h3 id="security-title">Tài khoản<button class="icon" aria-label="Đóng" data-close>✕</button></h3>
     <p>Đang đăng nhập với tên <strong id="security-user"></strong></p>

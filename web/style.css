@@ -259,3 +259,45 @@ dialog::backdrop,#shade { background:#06070ccc }
   .access form { padding:18px 15px; gap:12px }
   .access .check { font-size:13px }
 }
+
+/* Server files */
+.file-tools,.file-head,.file-path,.file-row,.file-foot,#file-pages { display:flex; align-items:center; gap:10px }
+.file-tools { padding:18px 20px; border-bottom:1px solid var(--border) }
+.file-tools button { flex:none }
+#file-refresh { padding:10px }
+.file-path { min-width:0; flex:1; overflow-x:auto; scrollbar-width:thin; gap:3px }
+.file-path svg,.file-row svg:last-child { color:#83869e; width:16px; height:16px }
+.file-path button { background:none; padding:6px; border-color:transparent; color:#baa3ff; max-width:220px; white-space:nowrap; display:block; text-overflow:ellipsis; overflow:hidden }
+.file-path button[aria-current] { color:#f6f4ff }
+.file-search { position:relative; width:min(300px,40%); min-width:0 }
+.file-search svg { position:absolute; left:11px; top:50%; transform:translateY(-50%); color:#999cb4 }
+.file-search input { padding-left:38px; width:100% }
+.file-head { justify-content:space-between; padding:8px 20px; color:#afb0c3; font-size:13px }
+.file-head strong { font-weight:500 }
+#file-order { border:none; background:transparent; padding:4px; min-height:36px; font-size:14px }
+.file-row { width:100%; justify-content:flex-start; padding:13px 20px; border-radius:0; border:none; border-top:1px solid #2b2d36; background:none; text-align:left; min-height:56px; gap:13px }
+.file-row:focus-visible { outline-offset:-3px }
+.file-row bdi { overflow-wrap:anywhere; min-width:0; flex:1; font-weight:510 }
+.file-row span { color:#acafc2; font-variant-numeric:tabular-nums; font-size:13px; flex:none }
+.file-row svg:first-child { box-sizing:content-box; padding:7px; color:#99c7ff; background:#223048; border-radius:9px }
+.directory svg:first-child { color:#f8c77b; background:#3a3026; fill:#efb45825 }
+#file-empty:not(:empty) { padding:52px 18px; text-align:center; color:#bcbdd2; background:#16171e }
+#file-pages { justify-content:center; padding:10px; gap:18px }
+#file-pages button { font-size:20px; padding:5px 15px }
+.file-foot { color:var(--muted); border-top:1px solid var(--border); padding:15px 20px; font-size:13px }
+.file-foot svg { width:16px }
+#file-view { width:min(760px,94vw); padding:20px; max-height:90dvh }
+#file-view h3 { justify-content:space-between; margin-bottom:5px }
+#file-name { overflow-wrap:anywhere; min-width:0 }
+#file-message:empty { display:none }
+#file-text { background:#101116; padding:16px; margin-top:16px; border:1px solid #353640; border-radius:10px; max-height:50dvh; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; tab-size:2; font:13px/1.65 ui-monospace,Consolas,monospace; color:#dddff1 }
+@media (max-width:680px) {
+  .file-tools { flex-wrap:wrap; gap:7px; padding:6px 12px 14px }
+  .file-path { flex-basis:100% }
+  .file-search { flex:1 }
+  .file-row,.file-foot { padding:12px; gap:8px }
+  .file-row span { font-size:12px }
+  .file-head { padding:6px 12px }
+  #file-view { padding:15px }
+  #file-text { padding:11px; font-size:12px }
+}

@@ -6,6 +6,7 @@
 //   init({ wasm, relayFingerprint })       module URL and optional same-origin private relay
 //   servers.list() / create({ name }) / remove(id) / rename(id, name) / get(id)
 //   settings.get(id) / set(id, values)     the web shell's settings mode (stopped servers)
+//   files.list(id, parts) / sizes(id, parts, names) / inspect(id, parts)
 //   storage.estimate() / persist() / persisted()
 //   zip.exportTo(id, writable, { what }) / exportFile(id, { what }) / importFrom(id, file)
 //   folder.attach(id, handle) / detach(id) / sync(id) / status(id) / permit(id) / resolve(id, keep, { backup })
@@ -237,6 +238,78 @@ export function defaults({ memoryMiB, cores } = {}) {
   const viewDistance = plan.compact ? (memoryMiB <= 1024 ? 4 : 6) : budgetMiB < 1024 ? 6 : 8;
   return { memoryMiB, pages, cores, maxCores, budgetMiB, viewDistance };
 }
+
+// Read one directory at a time. The active kernel owns open file handles.
+// Never expose the shared cache or temporary mounts through the file viewer.
+const validPart = name => typeof name === 'string' && name !== '.' && name !== '..' && !/[/\\\0]/.test(name) && name.length > 0;
+const protectedName = name => /(?:\.(?:key|pem|p12|pfx|jks|keystore)|^\.env(?:\..*)?|^id_(?:rsa|ed25519))$/i.test(name);
+const textName = name => /\.(?:properties|toml|json|jsonl|txt|log|yml|yaml|conf|ini|cfg|md|csv|mcmeta|mcfunction|snbt|xml|lang)$/i.test(name);
+const previewLimit = 128 * 1024;
+
+function checkPath(parts) {
+  if (!Array.isArray(parts) || !parts.every(validPart) || ['tmp','cache'].includes(parts[0])) {
+    throw new RuntimeError('path', 'Đường dẫn không hợp lệ.');
+  }
+  return parts.join('/');
+}
+
+async function browse(id, parts, read) {
+  const path = checkPath(parts);
+  const active = sessions.get(id);
+  if (active) {
+    const kernel = internals.get(active);
+    return read(store.kernelSource(kernel), path, kernel);
+  }
+  // Best-effort reads must never hold up a start, stop or export.
+  if ((await heldLocks()).has(serverLock(id))) throw new RuntimeError('busy', 'Server busy');
+  const dir = await store.folderAt(await store.opfsRoot(), folderPath(await meta(id)));
+  if (!dir) throw new RuntimeError('missing', 'Không tìm thấy thư mục máy chủ.');
+  return read(store.handleSource(dir), path, null, dir);
+}
+
+export const files = {
+  list(id, parts) {
+    return browse(id, parts, async (source, path) => {
+      if (path && (await source.stat(path))?.type !== 'dir') {
+        throw new RuntimeError('missing', 'Thư mục này không còn tồn tại.');
+      }
+      return (await source.list(path)).filter(({ name }) =>
+        validPart(name) && (path || !['cache','tmp'].includes(name)));
+    });
+  },
+  // Stat only the visible page, with bounded pressure on the server worker.
+  sizes(id, parts, names) {
+    return browse(id, parts, async source => {
+      const sizes = [];
+      for (const name of names) {
+        const file = checkPath([...parts, name]);
+        sizes.push((await source.stat(file).catch(() => null))?.size);
+      }
+      return sizes;
+    });
+  },
+  inspect(id, parts) {
+    return browse(id, parts, async (source, path, kernel, root) => {
+      const name = parts.at(-1);
+      const info = await source.stat(path);
+      if (info?.type !== 'file') throw new RuntimeError('missing', 'Tệp này không còn tồn tại.');
+      if (protectedName(name)) return { ...info, protected:true };
+      let file;
+      if (!kernel) {
+        const parent = await store.folderAt(root, parts.slice(0, -1).join('/'));
+        file = await (await parent.getFileHandle(name)).getFile();
+      }
+      const result = { ...info, file };
+      if (textName(name)) {
+        const bytes = kernel ? await kernel.files('read', path, 0, Math.min(info.size, previewLimit))
+          : new Uint8Array(await file.slice(0, previewLimit).arrayBuffer());
+        result.truncated = info.size > previewLimit;
+        if (!bytes.includes(0)) result.text = new TextDecoder().decode(bytes, { stream:result.truncated });
+      }
+      return result;
+    });
+  },
+};
 
 // ----- storage -----
 
