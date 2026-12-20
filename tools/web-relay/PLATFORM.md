@@ -71,6 +71,29 @@ profiles or devices. Keep `tunnel.key` private. Restoring that key with the
 same account and domain preserves the address. Two copies of one key under
 one account cannot claim the same address simultaneously.
 
+## Player names
+
+The dashboard requests a DNS label from the server display name when it
+starts. For example, Smile becomes smile.play.example.org and Đảo Rồng
+becomes dao-rong.play.example.org. Accents are folded away, separators
+become hyphens, and a name with no usable characters becomes mc. Names
+are limited to 32 characters and may be shorter for long domain suffixes.
+The preview is a request. The online address is authoritative.
+
+After authentication the relay assigns the first free name, appending
+2, 3, etc. directly to resolve collisions. The same account and tunnel
+key retain their reservation while offline, even after a relay restart.
+Renaming takes effect at the next start and releases the previous short
+name for reuse. The old s-<hash> route keeps working with the same
+account, key and domain. Both routes share one server slot and player
+limit. Copy the new address to friends after a rename.
+
+Back up server-names.json in the systemd state directory
+(/var/lib/acloud-relay by default) or the working directory for manual
+runs. Keep the registry outside the public site. Each relay must have a
+single writer. Deleting a local browser world does not contact the relay
+to remove its reservation.
+
 ## Routing and limits
 
 Caddy authenticates each request and replaces the user header before

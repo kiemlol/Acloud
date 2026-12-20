@@ -138,3 +138,11 @@ test('manual CPU choices span all reported threads and preserve wasm32 stack spa
     assert.throws(() => defaults({ memoryMiB, cores: maxCores + 1 }), { code: 'cores' });
   }
 });
+
+test('the browser sends a short DNS label for the display name', async () => {
+  const { serverLabel } = await import('../runtime.js');
+  assert.equal(serverLabel('Smile'), 'smile');
+  assert.equal(serverLabel('  Đảo Rồng 🐉 2026 !'), 'dao-rong-2026');
+  assert.equal(serverLabel('🎮'), 'mc');
+  assert.equal(serverLabel('A'.repeat(31) + ' B'), 'a'.repeat(31));
+});

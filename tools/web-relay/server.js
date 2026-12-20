@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { X509Certificate } from 'node:crypto';
+import { join } from 'node:path';
 import { createRelay } from './relay.js';
 
 function limit(name, fallback, max = 65535) {
@@ -19,6 +20,7 @@ const port = limit('PLAYER_PORT', 25565);
 const address = domain ? undefined : `${PUBLIC_HOST}:${port}`;
 const { gateway, minecraft } = createRelay({
   key, cert, origin, domain, address, port,
+  nameFile: join(process.env.STATE_DIRECTORY || '.', 'server-names.json'),
   maxServers: limit('MAX_SERVERS', 32, 10000),
   perUser: limit('SERVERS_PER_USER', 1, 100),
   maxPlayers: limit('PLAYERS_PER_SERVER', 64),

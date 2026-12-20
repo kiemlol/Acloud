@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import test from 'node:test';
 import tls from 'node:tls';
 import { WebSocket, createWebSocketStream } from 'ws';
+import { reservations } from './names.js';
 import { handshakeHost } from './routing.js';
 import { createRelay, mojangTarget } from './relay.js';
 
@@ -60,11 +61,13 @@ async function fixture(t, options = { address: 'play.example.org:25565' }) {
     return createWebSocketStream(ws);
   }
 
-  async function login(user, { publicKey, privateKey } = generateKeyPairSync('ed25519'), refused = false) {
+  async function login(user, { publicKey, privateKey } = generateKeyPairSync('ed25519'), refused = false, name = '') {
     const socket = tls.connect({ socket: await open(user), ca: cert, servername: 'localhost', ALPNProtocols: ['soulshale-relay/1'] });
     await once(socket, 'secureConnect');
     const raw = publicKey.export({ type: 'spki', format: 'der' }).subarray(-32);
-    socket.write(Buffer.concat([Buffer.from([0, 37, 1, 0, 2]), raw, Buffer.alloc(2)]));
+    const label = Buffer.from(name);
+    socket.write(Buffer.concat([Buffer.from([0, 37 + label.length, 1, 0, 2]), raw,
+      Buffer.from([label.length]), label, Buffer.alloc(1)]));
     const nonce = await frame(socket, 0x81);
     const proof = Buffer.concat([Buffer.from('soulshale-relay auth v1\0'), nonce,
       socket.exportKeyingMaterial(32, 'EXPORTER-soulshale-relay-auth')]);
@@ -184,4 +187,53 @@ test('accounts isolate addresses, stream tokens, quotas and shutdown', { timeout
   assert.equal(again.address, alice.address);
   again.control.destroy();
   bob.control.destroy();
+});
+
+
+test('short names survive downtime, keep numeric collisions stable and protect legacy addresses', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'names-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const path = join(dir, 'server-names.json');
+  const first = 's-' + '1'.repeat(20);
+  const second = 's-' + '2'.repeat(20);
+  const third = 's-' + '3'.repeat(20);
+  const reserve = reservations(path, 'play.example.org');
+  assert.equal(reserve(first, 'yummc'), 'yummc');
+  assert.equal(reserve(second, 'yummc2'), 'yummc2');
+  const restart = reservations(path, 'play.example.org');
+  assert.equal(restart(third, 'yummc'), 'yummc3');
+  assert.equal(restart(first, 'smile'), 'smile');
+  assert.equal(restart(third, 'yummc'), 'yummc3');
+  assert.equal(restart(second, 'yummc'), 'yummc');
+  assert.equal(restart(first, 'bad.name'), 'smile');
+  assert.notEqual(restart(third, first), first);
+  const long = 'a'.repeat(32);
+  assert.equal(restart(first, long), long);
+  assert.equal(restart(second, long), 'a'.repeat(31) + '2');
+});
+
+test('both addresses route to the same server and consume only one slot', { timeout: 10000 }, async t => {
+  const { login, minecraft } = await fixture(t, { domain: 'play.example.org', maxServers: 2 });
+  const key = generateKeyPairSync('ed25519');
+  const old = await login('alice', key);
+  const closed = once(old.control, 'close');
+  old.control.destroy();
+  await closed;
+  await new Promise(resolve => setTimeout(resolve, 50));
+  const first = await login('alice', key, false, 'yummc');
+  assert.equal(first.address, 'yummc.play.example.org');
+  await login('alice', key, true, 'renamed');
+  const second = await login('bob', key, false, 'yummc');
+  assert.equal(second.address, 'yummc2.play.example.org');
+  await login('tom', undefined, true, 'smile');
+  for (const [host, server] of [[old.address, first], [first.address, first], [second.address, second]]) {
+    const player = connect(minecraft.address().port, '127.0.0.1');
+    t.after(() => player.destroy());
+    const packet = handshake(host);
+    player.write(Buffer.concat([Buffer.from([packet.length]), packet]));
+    assert.equal((await frame(server.control, 0x84)).length, 16);
+    player.destroy();
+  }
+  first.control.destroy();
+  second.control.destroy();
 });

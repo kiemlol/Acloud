@@ -31,7 +31,7 @@ work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 cd "$work"
 mkdir -p bin tools/web-relay web
-cp "$src"/tools/web-relay/{server.js,relay.js,relay.test.js,routing.js,site.js,package.json,package-lock.json,Caddyfile.platform,platform.sh,acloud-relay.service} tools/web-relay/
+cp "$src"/tools/web-relay/{server.js,relay.js,relay.test.js,names.js,routing.js,site.js,package.json,package-lock.json,Caddyfile.platform,platform.sh,acloud-relay.service} tools/web-relay/
 cp "$src"/web/{*.js,*.css,index.html,LICENSE,NOTICE,THIRD-PARTY-LICENSES} web/
 cp "$src"/{LICENSE,NOTICE} .
 fetch() { curl -fsSL --retry 3 --connect-timeout 15 --max-time 300 --proto '=https' "$1" -o "$2"; }

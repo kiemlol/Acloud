@@ -147,7 +147,8 @@
   <dialog id="editor">
     <form id="name-form">
       <h3 id="editor-title">Tạo máy chủ</h3>
-      <label>Tên máy chủ<input id="server-name" maxlength="64" required pattern=".*\S.*" autocomplete="off"></label>
+      <label>Tên máy chủ<input aria-describedby="name-preview" id="server-name" maxlength="64" required pattern=".*\S.*" autocomplete="off"></label>
+      <p id="name-preview" class="muted" aria-live="polite" hidden></p>
       <div class="actions"><button type="button" data-close>Hủy</button><button class="primary" id="confirm-name">Lưu</button></div>
     </form>
   </dialog>

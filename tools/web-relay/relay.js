@@ -6,6 +6,7 @@ import { createServer as tcpServer } from 'node:net';
 import { createServer as tlsServer } from 'node:tls';
 import { WebSocketServer, createWebSocketStream } from 'ws';
 
+import { reservations } from './names.js';
 import { routeHandshake } from './routing.js';
 
 const ALPN = 'soulshale-relay/1';
@@ -30,7 +31,7 @@ function control(socket, register) {
   socket.on('error', () => socket.destroy());
   socket.once('end', () => socket.destroy());
   const nonce = randomBytes(32);
-  let key;
+  let key, requested;
   let online = false;
   let length = 0;
   socket.on('readable', function onFrame() {
@@ -48,6 +49,10 @@ function control(socket, register) {
         length = 0;
         if (!key) {
           if (msg.length < 37 || msg[0] !== 1 || ![1, 2].includes(msg.readUInt16BE(1))) return socket.destroy();
+          // The length-prefixed requested name precedes the software field.
+          const end = 36 + msg[35];
+          if (end >= msg.length || end + 1 + msg[end] > msg.length) return socket.destroy();
+          requested = msg.toString('latin1', 36, end);
           key = createPublicKey({
             format: 'der', type: 'spki',
             key: Buffer.concat([Buffer.from('302a300506032b6570032100', 'hex'), msg.subarray(3, 35)]),
@@ -59,7 +64,7 @@ function control(socket, register) {
             socket.exportKeyingMaterial(32, 'EXPORTER-soulshale-relay-auth'),
           ]);
           if (msg[0] !== 2 || !verify(null, proof, key, msg.subarray(1))) return socket.destroy();
-          if (!register(key)) {
+          if (!register(key, requested)) {
             socket.off('readable', onFrame);
             return;
           }
@@ -113,7 +118,7 @@ async function api(req, res) {
 }
 
 // A stable label requires both the same authenticated account and proof of
-// possession of the same tunnel.key. Local world names never enter DNS.
+// possession of the same tunnel.key. Keep this route when names change.
 function labelFor(user, key) {
   const digest = createHash('sha256').update(user).update('\0')
     .update(key.export({ type: 'spki', format: 'der' })).digest('hex');
@@ -153,7 +158,7 @@ function bindStream(stream, account) {
   stream.on('readable', identify);
 }
 
-export function createRelay({ key, cert, origin, address, domain, port = 25565,
+export function createRelay({ key, cert, origin, address, domain, nameFile, port = 25565,
   maxServers = 32, perUser = 1, maxPlayers = 64, totalPlayers = 512 }) {
   if (domain) {
     domain = domain.toLowerCase();
@@ -167,25 +172,43 @@ export function createRelay({ key, cert, origin, address, domain, port = 25565,
   const fingerprint = new X509Certificate(cert).fingerprint256.replaceAll(':', '').toLowerCase();
   const accounts = new Map();
   const routes = new Map();
+  const reserve = domain && reservations(nameFile, domain);
+  let online = 0;
   let active = 0;
 
   function newAccount(user) {
     const account = { pending: new Map(), connections: 0, running: 0 };
     account.tls = tlsServer({ key, cert, minVersion: 'TLSv1.3', handshakeTimeout: 10000, ALPNProtocols: [ALPN] }, (socket) => {
-      control(socket, (publicKey) => {
-        const name = domain ? labelFor(user, publicKey) : 'private';
-        const host = domain ? `${name}.${domain}` : address;
-        if (routes.has(host) || account.running >= perUser || routes.size >= maxServers) {
-          const reason = routes.has(host) ? 'Server already online' :
+      control(socket, (publicKey, requested) => {
+        const id = domain ? labelFor(user, publicKey) : 'private';
+        const original = domain ? `${id}.${domain}` : address;
+        if (routes.has(original) || account.running >= perUser || online >= maxServers) {
+          const reason = routes.has(original) ? 'Server already online' :
             account.running >= perUser ? 'Account server limit reached' : 'Relay full';
           socket.end(frame(0x83, Buffer.from([6]), field(reason)));
           return false;
         }
+        let name = id;
+        if (domain) {
+          try {
+            name = reserve(id, requested);
+          } catch (error) {
+            console.error('Could not save the player address', error.message);
+            socket.end(frame(0x83, Buffer.from([6]), field('Cannot save player address')));
+            return false;
+          }
+        }
+        const host = domain ? `${name}.${domain}` : address;
         const players = new Set();
-        routes.set(host, { socket, players, account });
+        const route = { socket, players, account };
+        routes.set(original, route);
+        routes.set(host, route);
+        online++;
         account.running++;
         socket.once('close', () => {
           routes.delete(host);
+          routes.delete(original);
+          online--;
           account.running--;
           for (const player of players) player.destroy();
         });

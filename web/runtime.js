@@ -97,6 +97,7 @@ export function init({ wasm, relayFingerprint, account } = {}) {
     }
     const ws = location.protocol === 'https:' ? 'wss' : 'ws';
     privateRelay = {
+      named: account !== undefined,
       gateway: `${ws}://${location.host}/relay/ws`,
       apiRelay: `${location.origin}/relay/fetch?url=`,
       env: {
@@ -437,6 +438,14 @@ export async function discoverRelay() {
   }
 }
 
+// Only the account-scoped relay receives the public label. The original
+// display name stays in this browser, including spaces and accents.
+export function serverLabel(name) {
+  return name.toLowerCase().normalize('NFKD').replace(/đ/g, 'd')
+    .replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-/, '').slice(0, 32).replace(/-$/, '') || 'mc';
+}
+
 // The storage, mounts and environment of a run of the server `value`.
 function runOptions(value, { resources, env = {}, relay }) {
   const { pages, cores, budgetMiB, memoryMiB: chosen } = resources;
@@ -457,6 +466,7 @@ function runOptions(value, { resources, env = {}, relay }) {
       SOULSHALE_WEB_MEMORY_LIMIT: String(chosen * MiB),
       ...(DEVELOPER ? developerEnv : {}),
       ...privateRelay?.env,
+      ...(privateRelay?.named ? { SOULSHALE_TUNNEL__NAME: serverLabel(value.name) } : {}),
       ...env,
     },
     gateway: privateRelay?.gateway ?? endpoints.gateway,

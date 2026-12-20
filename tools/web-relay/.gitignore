@@ -3,3 +3,5 @@ node_modules/
 accounts.caddy
 site/
 .env
+server-names.json
+server-names.json.tmp

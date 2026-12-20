@@ -229,3 +229,5 @@ dialog::backdrop,#shade { background:#06070ccc }
 @media(max-width:460px), (min-width:1360px) {
   #disk-limit { font-size:11px }
 }
+
+#name-preview { overflow-wrap:anywhere; font-size:13px }

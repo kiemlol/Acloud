@@ -35,6 +35,7 @@ for (const el of all('[data-icon]')) {
 landscape($('scene'));
 
 let account = 'local';
+let playerDomain;
 let support, plan, session, current, runningSince, lock, toastTimer;
 let phase = 'idle';
 let page = 'home';
@@ -517,10 +518,19 @@ function bind() {
       toast('Đã sao chép địa chỉ');
     } catch { toast('Hãy chọn địa chỉ và sao chép thủ công.'); }
   };
+  function previewAddress() {
+    const name = $('server-name').value.trim();
+    $('name-preview').hidden = !playerDomain || !name;
+    if (!playerDomain || !name) return;
+    const label = rt.serverLabel(name);
+    text('name-preview', `Địa chỉ dự kiến khi khởi động là ${label}.${playerDomain}. Nếu trùng tên, máy chủ sẽ nhận thêm số ở cuối.`);
+  }
+  $('server-name').oninput = previewAddress;
   let rename = false;
   for (const action of ['create','rename']) $(action).onclick = () => {
     rename = action === 'rename';
     $('server-name').value = rename ? current.name : '';
+    previewAddress();
     text('editor-title', rename ? 'Đổi tên máy chủ' : 'Tạo máy chủ');
     $('editor').showModal();
     $('server-name').focus();
@@ -664,6 +674,7 @@ async function init() {
     if (!config.user || !config.fingerprint) throw new Error('Thiếu cấu hình relay.');
     rt.init({ relayFingerprint:config.fingerprint, account:config.user });
     account = config.user;
+    playerDomain = config.domain;
     text('account', account);
     text('avatar', account[0].toUpperCase());
     text('account-info', 'Tối đa ' + config.perUser + ' máy chủ chạy');
