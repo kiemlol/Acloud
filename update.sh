@@ -2,7 +2,7 @@
 # Update only application files on a VPS created by install-ubuntu.sh.
 set -euo pipefail
 umask 077
-revision=be324b7912bea243f4e8c572a50c0bd7ea7ef3a6
+revision=fcdcd87c2580200cb24f50c7920c683f5ff3e334
 root=/opt/acloud-relay
 relay="$root/tools/web-relay"
 node="$root/bin/node"
@@ -18,38 +18,61 @@ curl -fsSL --proto '=https' --retry 3 --connect-timeout 15 --max-time 300 \
 tar -xzf "$work/src.tar.gz" -C "$work" --strip-components=1 \
   "Acloud-$revision/tools/web-relay" "Acloud-$revision/web"
 cd "$work/tools/web-relay"
-cmp package-lock.json "$relay/package-lock.json"
-ln -s "$relay/node_modules" node_modules
-"$node" --test relay.test.js
+# The original VPS image includes the Node runtime but not npm. Install
+# only the locked JS packages without running any package lifecycle scripts.
+for package in ws bcryptjs; do
+  read -r url integrity < <("$node" -e '
+    const dep = require("./package-lock.json").packages["node_modules/" + process.argv[1]];
+    console.log(dep.resolved,dep.integrity)' "$package")
+  curl -fsSL --proto '=https' --retry 3 --max-time 90 "$url" -o "$work/$package.tgz"
+  [[ "sha512-$(openssl dgst -sha512 -binary "$work/$package.tgz" | openssl base64 -A)" == "$integrity" ]]
+  mkdir -p "node_modules/$package"
+  tar -xzf "$work/$package.tgz" --no-same-owner --strip-components=1 -C "node_modules/$package"
+done
+"$node" --test
 "$node" site.js
 cmp site/soulshale-web.wasm "$relay/site/soulshale-web.wasm"
-files=(names.js relay.js server.js relay.test.js site/app.js site/index.html site/style.css site/runtime.js)
+cp -p "$relay"/{accounts.caddy,key.pem,cert.pem} .
+"$node" --input-type=module -e 'import {openAccounts} from "./accounts.js"; openAccounts(":memory:", "accounts.caddy").close()'
+host=$(sed -n 's/^WEB_HOST=//p' "$root/relay.env")
+[[ $host =~ ^[a-z0-9.-]+$ ]]
+WEB_HOST=$host WEB_ROOT="$relay/site" "$root/bin/caddy" validate --config Caddyfile.platform --adapter caddyfile
+chown -R root:acloud-relay .
+chmod -R u=rwX,g=rX,o= .
+helper=/usr/local/sbin/acloud-passwd
 backup=$(mktemp -d "$root/backup.XXXXXXXX")
-mkdir "$backup/site"
-for file in "${files[@]}"; do
-  if [[ -e $relay/$file ]]; then cp -a "$relay/$file" "$backup/$file"; fi
-  chown root:acloud-relay "$file"
-  chmod 0640 "$file"
-done
+if [[ -e $helper ]]; then cp -a "$helper" "$backup/previous-passwd"; fi
 echo "Backup: $backup"
 rollback() {
-  trap - ERR INT TERM
-  echo 'Restoring previous application files.' >&2
-  for file in "${files[@]}"; do
-    if [[ -f $backup/$file ]]; then cp -a "$backup/$file" "$relay/$file"; fi
-  done
+  trap - ERR INT TERM HUP
+  echo 'Restoring previous relay.' >&2
+  if [[ -d $backup/web-relay ]]; then
+    if [[ -d $relay ]]; then mv "$relay" "$backup/failed"; fi
+    mv "$backup/web-relay" "$relay"
+  fi
+  if [[ -f $backup/previous-passwd ]]; then
+    cp -a "$backup/previous-passwd" "$helper"
+  else
+    rm -f "$helper"
+  fi
   systemctl restart acloud-relay
   exit 1
 }
-trap rollback ERR INT TERM
-for file in "${files[@]}"; do mv -f "$file" "$relay/$file"; done
+trap rollback ERR INT TERM HUP
+mv "$relay" "$backup/web-relay"
+mv "$work/tools/web-relay" "$relay"
+cd "$root"
+install -m 0700 "$relay/acloud-passwd" "$helper"
 systemctl restart acloud-relay
+check() {
+  curl -sS --noproxy '*' --max-time 3 --resolve "$host:443:127.0.0.1" -o /dev/null -w '%{http_code}' "https://$host/$1" 2>/dev/null
+}
 for attempt in {1..25}; do
   if systemctl is-active --quiet acloud-relay &&
-    [[ $(curl -s --noproxy '*' --max-time 2 -o /dev/null -w '%{http_code}' http://127.0.0.1:25581/relay/config) == 403 ]] &&
+    [[ $(check '') == 302 && $(check 'login.html') == 200 && $(check 'relay/config') == 401 ]] &&
     ss -Hltn 'sport = :25565' | grep -q 25565; then
-    trap - ERR INT TERM
-    echo 'Acloud updated. Reload the dashboard and start your server.'
+    trap - ERR INT TERM HUP
+    echo "Acloud updated. Sign in at https://$host/"
     exit 0
   fi
   sleep 1
