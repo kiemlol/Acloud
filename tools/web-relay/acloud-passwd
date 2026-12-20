@@ -1,0 +1,15 @@
+#!/bin/bash
+set -euo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+[[ -t 0 && $EUID == 0 ]] || { echo 'Run in a root terminal.'; exit 1; }
+cd /opt/acloud-relay/tools/web-relay
+user=${1:-admin}
+[[ $user =~ ^[a-z0-9_-]{1,48}$ ]] || exit 1
+echo "Reset Acloud panel password for $user. All sessions for this account will close."
+while true; do
+  first=$(systemd-ask-password --echo=masked --timeout=600 'New password (12+ characters):')
+  second=$(systemd-ask-password --echo=masked --timeout=300 'Confirm password:')
+  [[ $first == "$second" ]] && break
+  echo 'Passwords do not match. Try again.'
+done
+printf %s "$first" | runuser -u acloud-relay -- /opt/acloud-relay/bin/node recover.js "$user"

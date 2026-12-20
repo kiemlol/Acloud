@@ -1,13 +1,13 @@
 # Acloud multi-user relay
 
-Use this mode for a group of invited users. Each person signs into the HTTPS
+Use this mode for a group of registered users. Each person signs into the HTTPS
 site with their own credentials, starts a Java Edition server in their browser
 and shares its address. Players use the unmodified Minecraft client. One IPv4
 address and one TCP listener serve all worlds.
 
 ## Deploy on a dedicated Linux VPS
 
-Install Bash, Node.js 22.1+ with npm, OpenSSL and Caddy 2.8+. Use a dedicated
+Install Bash, Node.js 22.13+ with npm, OpenSSL and Caddy 2.8+. Use a dedicated
 service user. Caddy needs permission to bind low ports. The helper starts a
 Caddy instance of its own. If a proxy already owns ports 80/443, use the
 existing proxy instructions below.
@@ -41,19 +41,26 @@ supervisor for persistent hosting. Only serve the generated `site/` directory.
 Protect `accounts.caddy`, `key.pem` and `cert.pem` outside the document root.
 Run setup again after updating the bundle.
 
-Once running, add another user from a second terminal in the same directory.
-Reloading Caddy can interrupt active WebSockets. The browser retries
-automatically. Players may need to rejoin.
+## Accounts and sessions
 
-```sh
-bash platform.sh add carol
-bash platform.sh reload panel.example.org play.example.org
-```
+Registration is public. The first boot imports existing Caddy password hashes
+into SQLite, preserving usernames and browser storage paths. The first valid
+login upgrades an imported password to scrypt. Keep accounts.caddy private.
+It only seeds missing accounts on startup and never resets existing accounts.
+Back up accounts.sqlite in the service state directory together with the
+name registry. Use a SQLite online backup or stop the service before copying.
+Losing the database loses newly registered users and may restore stale
+bootstrap passwords.
 
-To revoke access, remove the exact account line from `accounts.caddy` and
-reload. Keep at least one account or shut down the service. To reset a
-password, remove the old line and add the same user again before reloading.
-Do not reuse usernames for different people.
+On the login page choose **Đăng ký** or sign in with an existing account.
+Remembered sessions last 30 days. Unchecked sessions use a browser session
+cookie with a 24-hour server limit. Each account has at most 20 sessions.
+Use **Tài khoản** to change the password, sign out, or revoke other sessions.
+Password changes revoke other devices. Revocation disconnects their relay
+streams. Worlds remain local to the device and browser profile.
+On an Ubuntu systemd installation use `sudo acloud-passwd admin` from a
+terminal to reset a forgotten password and revoke all sessions. Do not put
+passwords in command arguments. Never reassign a username to another person.
 
 ## How to use it
 
@@ -96,8 +103,8 @@ to remove its reservation.
 
 ## Routing and limits
 
-Caddy authenticates each request and replaces the user header before
-forwarding it to the loopback gateway. The web page gets the account and
+Caddy proxies the authentication and relay endpoints to the loopback gateway.
+The gateway authenticates every relay request and socket using a secure cookie. The web page gets the account and
 inner TLS fingerprint from the same origin over HTTPS. The relay verifies
 the existing Ed25519 tunnel proof and derives a DNS label from the account
 and public key. No per-server DNS writes or external registry are required.
@@ -118,19 +125,18 @@ Use the same gateway port for a reload. Restart the relay to change limits.
 | GATEWAY_PORT | 25581 | Loopback HTTP and WebSocket port |
 
 The limits are admission caps. Measure bandwidth and load before increasing
-them. One server can run per browser profile at a time. This is an
-invitation-only deployment with no public signup or distributed protection
-against traffic floods.
+them. One server can run per browser profile at a time. Public signups and sign-in attempts are throttled per IP. These limits
+are not distributed protection against traffic floods.
 
 ## Existing Caddy service
 
 Run setup and add users first. Set `ORIGIN=https://panel.example.org` and
 `PLAYER_DOMAIN=play.example.org` when starting `node server.js` in the relay
 directory. Leave `PUBLIC_HOST` unset. Use [Caddyfile.platform](Caddyfile.platform)
-as a site configuration with an absolute path to the accounts file. Set
+as a site configuration. Set
 `WEB_HOST` to the web hostname and `WEB_ROOT` to the absolute generated site
 directory in the Caddy service's environment. Give Caddy read access to the
-site and password hashes. Keep the user header replacement, Basic auth,
+site only. Keep the auth routes, trusted client IP replacement,
 COOP/COEP headers and WebSocket support. Bind the gateway to loopback only
 on a trusted machine. The relay host handles Mojang authentication queries.
 
@@ -160,9 +166,7 @@ for the first account and password in the terminal. It reserves
 `/opt/acloud-relay` and the `acloud-relay` system user, installs the
 `acloud-relay.service` unit and starts the service. It leaves firewall,
 SSH, and DNS settings to the operator. Use `journalctl -u acloud-relay`
-for logs. Run future account commands as root in
-`/opt/acloud-relay/tools/web-relay` with `/opt/acloud-relay/bin` first in
-PATH. Restart the service to load new users during a maintenance window.
+for logs. New users can register directly from the login page.
 
 ## Updating the initial systemd deployment
 
@@ -174,4 +178,4 @@ directory. It backs up the affected files under /opt/acloud-relay, updates
 the relay and dashboard, then restarts the service. Players will disconnect.
 The script expects the original service name, ports and install paths.
 It leaves accounts, certificates, domain settings and browser data in place.
-Reload the page after the update so the browser requests short names.
+Reload the page after the update and sign in again.

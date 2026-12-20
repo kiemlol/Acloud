@@ -23,6 +23,7 @@
       <button data-page="backups" data-icon="archive">Sao lưu</button>
     </nav>
     <div class="spacer"></div>
+    <button class="help" id="security-open" data-icon="gear" data-open="security" hidden>Tài khoản</button>
     <button class="help" data-icon="help" data-open="guide">Hướng dẫn</button>
     <div class="profile"><div id="avatar">A</div><div><strong id="account">Cá nhân</strong><small id="account-info">Trên thiết bị này</small></div></div>
   </aside>
@@ -134,6 +135,23 @@
       <p class="foot" id="hint" data-icon="info">Giữ tab này mở trong khi chơi. Thế giới được lưu trên thiết bị của bạn.</p>
     </section>
   </main>
+  <dialog id="security" aria-labelledby="security-title">
+    <h3 id="security-title">Tài khoản<button class="icon" aria-label="Đóng" data-close>✕</button></h3>
+    <p>Đang đăng nhập với tên <strong id="security-user"></strong></p>
+    <form id="password-form" method="post" action="/auth/password">
+      <input id="security-name" autocomplete="username" hidden>
+      <label>Mật khẩu hiện tại<input id="old-pass" type="password" required autocomplete="current-password"></label>
+      <label>Mật khẩu mới<input id="new-pass" type="password" required minlength="12" autocomplete="new-password" placeholder="Ít nhất 12 ký tự"></label>
+      <label>Nhập lại mật khẩu mới<input id="again-pass" type="password" required minlength="12" autocomplete="new-password"></label>
+      <button class="primary" id="change-pass">Đổi mật khẩu</button>
+    </form>
+    <p class="muted">Đổi mật khẩu sẽ đăng xuất các thiết bị khác và ngắt kết nối relay trên những thiết bị đó.</p>
+    <p role="status" id="security-status" hidden></p>
+    <div class="actions">
+      <button id="logout-others">Đăng xuất các thiết bị khác</button>
+      <button id="logout" class="danger">Đăng xuất</button>
+    </div>
+  </dialog>
   <dialog id="boot">
     <form id="launch">
       <h3 data-icon="play">Khởi động máy chủ</h3>

@@ -231,3 +231,31 @@ dialog::backdrop,#shade { background:#06070ccc }
 }
 
 #name-preview { overflow-wrap:anywhere; font-size:13px }
+
+/* Account access */
+.signin { display:grid; place-items:center; padding:24px 16px; background:radial-gradient(ellipse at 50% 10%,#27213f,transparent 65%),var(--bg) }
+.access { width:min(100%,428px); box-shadow:0 28px 76px #0005; border-color:#39374a }
+.access header { position:relative; isolation:isolate; background:#252042; overflow:hidden }
+.access canvas { position:absolute; z-index:-2; width:100%; height:100%; object-fit:cover; object-position:70% center; image-rendering:pixelated }
+.access header::after { content:''; position:absolute; inset:0; z-index:-1; background:linear-gradient(90deg,#151429e6,#19172f88 40%,transparent 78%) }
+.access .brand { min-height:104px; padding:0 clamp(20px,6vw,32px); font-size:27px }
+.access form,#password-form { display:grid; gap:16px; min-width:0; grid-template-columns:minmax(0,1fr) }
+.access form { padding:clamp(20px,6vw,32px); padding-bottom:18px }
+.access label,.access input,#security label { min-width:0 }
+.access input:not([type=checkbox]),#security input { width:100%; font-size:16px }
+.access .primary { min-height:46px; font-size:16px }
+.secret { position:relative }
+.secret input { padding-right:68px }
+.secret button,.swap button { background:none; color:#c6afff; border:none; padding:6px 10px }
+.secret button { position:absolute; right:3px; top:50%; transform:translateY(-50%); min-height:36px }
+.swap { text-align:center; color:#bbbccc }
+.swap button { padding-inline:4px }
+#feedback,#security-status { color:#ffadbc; overflow-wrap:anywhere }
+#security-status[data-ok] { color:#85e7cb }
+#security .actions { display:grid; gap:10px; grid-template-columns:1fr; margin-top:20px; padding-top:18px; border-top:1px solid #404053 }
+#security h3 { justify-content:space-between }
+#security-user { overflow-wrap:anywhere }
+@media(max-width:380px) {
+  .access form { padding:18px 15px; gap:12px }
+  .access .check { font-size:13px }
+}

@@ -45,7 +45,11 @@ async function fixture(t, options = { address: 'play.example.org:25565' }) {
     '-subj', '/CN=localhost', '-keyout', 'key', '-out', 'cert'], { cwd: dir, stdio: 'ignore' });
   const cert = readFileSync(join(dir, 'cert'));
   const origin = 'https://admin.example.org';
-  const { gateway, minecraft } = createRelay({ cert, key: readFileSync(join(dir, 'key')), origin, ...options });
+  const auth = options.domain ? {
+    session: req => req.headers['x-test-id'] ? { user: req.headers['x-test-id'] } : null,
+    track() {},
+  } : null;
+  const { gateway, minecraft } = createRelay({ auth, cert, key: readFileSync(join(dir, 'key')), origin, ...options });
   for (const listener of [gateway, minecraft]) {
     listener.listen(0, '127.0.0.1');
     t.after(() => listener.close());
@@ -55,7 +59,7 @@ async function fixture(t, options = { address: 'play.example.org:25565' }) {
   const wrong = new WebSocket(url, { origin: 'https://other.example.org' });
   await once(wrong, 'error');
   async function open(user) {
-    const ws = new WebSocket(url, { origin, headers: user ? { 'X-Acloud-User': user } : {} });
+    const ws = new WebSocket(options.domain ? url + '?user=' + user : url, { origin, headers: user ? { 'X-Test-Id': user } : {} });
     t.after(() => ws.terminate());
     await once(ws, 'open');
     return createWebSocketStream(ws);
@@ -134,7 +138,7 @@ test('accounts isolate addresses, stream tokens, quotas and shutdown', { timeout
     domain: 'play.example.org', port: 25567, maxPlayers: 1, maxServers: 2,
   });
   const config = `http://127.0.0.1:${gateway.address().port}/relay/config`;
-  assert.equal((await fetch(config)).status, 403);
+  assert.equal((await fetch(config)).status, 401);
   await assert.rejects(open());
   const key = generateKeyPairSync('ed25519');
   const alice = await login('alice', key);

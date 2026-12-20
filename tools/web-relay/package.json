@@ -4,7 +4,7 @@
   "type": "module",
   "license": "Apache-2.0",
   "engines": {
-    "node": ">=22.1"
+    "node": ">=22.13"
   },
   "scripts": {
     "start": "node server.js",
@@ -12,6 +12,7 @@
     "test": "node --test"
   },
   "dependencies": {
+    "bcryptjs": "3.0.3",
     "ws": "8.23.4"
   }
 }

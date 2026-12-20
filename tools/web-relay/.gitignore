@@ -5,3 +5,5 @@ site/
 .env
 server-names.json
 server-names.json.tmp
+
+accounts.sqlite*

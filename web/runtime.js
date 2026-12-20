@@ -98,7 +98,7 @@ export function init({ wasm, relayFingerprint, account } = {}) {
     const ws = location.protocol === 'https:' ? 'wss' : 'ws';
     privateRelay = {
       named: account !== undefined,
-      gateway: `${ws}://${location.host}/relay/ws`,
+      gateway: `${ws}://${location.host}/relay/ws` + (account ? '?user=' + account : ''),
       apiRelay: `${location.origin}/relay/fetch?url=`,
       env: {
         SOULSHALE_TUNNEL__RELAY: `${location.hostname}:${location.port || 443}`,

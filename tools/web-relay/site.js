@@ -6,7 +6,7 @@ const source = new URL('../../web/', import.meta.url);
 const site = new URL('./site/', import.meta.url);
 mkdirSync(site, { recursive: true });
 for (const file of readdirSync(source)) {
-  if (/^[a-z0-9-]+\.(js|wasm|css)$/.test(file) || ['LICENSE', 'NOTICE', 'THIRD-PARTY-LICENSES'].includes(file)) {
+  if (/^[a-z0-9-]+\.(js|wasm|css)$/.test(file) || ['login.html', 'LICENSE', 'NOTICE', 'THIRD-PARTY-LICENSES'].includes(file)) {
     copyFileSync(new URL(file, source), new URL(file, site));
   }
 }

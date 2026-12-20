@@ -1,19 +1,25 @@
 {$WEB_HOST} {
-	basic_auth {
-		import accounts.caddy
-	}
 	header {
 		Cross-Origin-Opener-Policy same-origin
 		Cross-Origin-Embedder-Policy require-corp
 		X-Frame-Options DENY
+		X-Content-Type-Options nosniff
+		Referrer-Policy same-origin
+		Cache-Control "no-store"
 	}
-	handle /relay/* {
+	@api path /relay/* /auth/*
+	handle @api {
 		reverse_proxy 127.0.0.1:{$GATEWAY_PORT:25581} {
-			header_up X-Acloud-User {http.auth.user.id}
+			header_up -X-Acloud-User
+			header_up X-Acloud-IP {remote_host}
 			header_up -Authorization
 		}
 	}
 	handle {
+		@dashboard path / /index.html /soulshale-web.wasm
+		forward_auth @dashboard 127.0.0.1:{$GATEWAY_PORT:25581} {
+			uri /auth/check
+		}
 		root * {$WEB_ROOT}
 		file_server
 	}

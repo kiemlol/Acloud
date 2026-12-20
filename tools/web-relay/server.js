@@ -18,8 +18,14 @@ const cert = readFileSync('cert.pem');
 const key = readFileSync('key.pem');
 const port = limit('PLAYER_PORT', 25565);
 const address = domain ? undefined : `${PUBLIC_HOST}:${port}`;
+let auth;
+if (domain) {
+  const { openAccounts, authentication } = await import('./accounts.js');
+  const file = join(process.env.STATE_DIRECTORY || '.', 'accounts.sqlite');
+  auth = authentication(openAccounts(file, 'accounts.caddy'), origin);
+}
 const { gateway, minecraft } = createRelay({
-  key, cert, origin, domain, address, port,
+  key, cert, origin, domain, address, port, auth,
   nameFile: join(process.env.STATE_DIRECTORY || '.', 'server-names.json'),
   maxServers: limit('MAX_SERVERS', 32, 10000),
   perUser: limit('SERVERS_PER_USER', 1, 100),

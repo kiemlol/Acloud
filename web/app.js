@@ -657,6 +657,81 @@ function bind() {
     if (session) { event.preventDefault(); event.returnValue = true; }
   });
 }
+function manageAccount(request) {
+  $('security-open').hidden = false;
+  text('security-user', account);
+  $('security-name').value = account;
+  const form = $('password-form');
+  const feedback = $('security-status');
+  const buttons = [$('change-pass'), $('logout'), $('logout-others')];
+  let leaving = false;
+  function signOut() {
+    if (leaving) return;
+    leaving = true;
+    restarting = false;
+    document.body.inert = true;
+    for (const dialog of all('dialog[open]')) dialog.close();
+    if (phase !== 'idle') toast('Phiên đã kết thúc. Đang lưu máy chủ…');
+    const finish = () => {
+      if (phase === 'idle' && !busy) return location.replace('/login.html');
+      if (session && phase !== 'stopping') {
+        onEvent({event:'stopping'});
+        session.stop();
+      }
+      setTimeout(finish, 250);
+    };
+    finish();
+  }
+  async function verify() {
+    if (leaving) return;
+    try {
+      const response = await fetch('/relay/config', { cache:'no-store', signal:AbortSignal.timeout(8000) });
+      if (response.status === 401 || (response.ok && (await response.json()).user !== account)) signOut();
+    } catch { /* A transient network failure must not shut down a world. */ }
+  }
+  const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('acloud-session') : null;
+  if (channel) channel.onmessage = verify;
+  addEventListener('pageshow', verify);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) verify(); });
+  setInterval(() => { if (!document.hidden || session) verify(); }, 30000);
+
+  function message(value, success = false) {
+    feedback.toggleAttribute('data-ok', success);
+    feedback.textContent = value;
+    feedback.hidden = false;
+    feedback.scrollIntoView({block:'nearest'});
+  }
+  $('security').onclose = () => { form.reset(); feedback.hidden = true; };
+  async function perform(action, data = {}) {
+    if (buttons[0].disabled) return;
+    if (action === 'logout' && (phase !== 'idle' || busy)) return message('Hãy dừng máy chủ và chờ lưu xong trước khi đăng xuất.');
+    if (action === 'others' && !confirm('Ngắt kết nối và đăng xuất tất cả thiết bị khác?')) return;
+    for (const button of buttons) button.disabled = true;
+    try {
+      await request(action, { user:account, ...data });
+      form.reset();
+      if (action === 'logout') {
+        channel?.postMessage('logout');
+        signOut();
+      } else {
+        message(action === 'others' ? 'Đã đăng xuất các thiết bị khác.' : 'Đã đổi mật khẩu và đăng xuất các thiết bị khác.', true);
+      }
+    } catch (error) {
+      message(error.message);
+      verify();
+    } finally {
+      for (const button of buttons) button.disabled = false;
+    }
+  }
+  form.onsubmit = event => {
+    event.preventDefault();
+    if ($('new-pass').value !== $('again-pass').value) return message('Hai mật khẩu mới chưa khớp.');
+    perform('password', { password:$('old-pass').value, next:$('new-pass').value });
+  };
+  $('logout').onclick = () => perform('logout');
+  $('logout-others').onclick = () => perform('others');
+}
+
 async function init() {
   support = await rt.support();
   if (!support.ok) {
@@ -669,12 +744,14 @@ async function init() {
     const response = await fetch('/relay/config', {
       credentials:'same-origin', cache:'no-store', redirect:'error', signal:AbortSignal.timeout(10000),
     });
+    if (response.status === 401) return location.replace('/login.html');
     if (!response.ok) throw new Error('Không thể tải tài khoản. Hãy đăng nhập lại.');
     const config = await response.json();
     if (!config.user || !config.fingerprint) throw new Error('Thiếu cấu hình relay.');
     rt.init({ relayFingerprint:config.fingerprint, account:config.user });
     account = config.user;
     playerDomain = config.domain;
+    manageAccount((await import('./access.js')).request);
     text('account', account);
     text('avatar', account[0].toUpperCase());
     text('account-info', 'Tối đa ' + config.perUser + ' máy chủ chạy');

@@ -1,4 +1,4 @@
-// Caddy authenticates browser users. Players only see the Minecraft port.
+// The gateway authenticates browser users. Players only see the Minecraft port.
 // A relay without a domain preserves the original single-server operation.
 import { createHash, createPublicKey, randomBytes, verify, X509Certificate } from 'node:crypto';
 import { createServer as httpServer } from 'node:http';
@@ -126,7 +126,7 @@ function labelFor(user, key) {
 }
 
 function bindStream(stream, account) {
-  const timer = setTimeout(() => stream.destroy(), 10000);
+  const timer = setTimeout(() => stream.destroy(), 10000).unref();
   stream.once('close', () => clearTimeout(timer));
   let first;
   function identify() {
@@ -158,9 +158,10 @@ function bindStream(stream, account) {
   stream.on('readable', identify);
 }
 
-export function createRelay({ key, cert, origin, address, domain, nameFile, port = 25565,
+export function createRelay({ key, cert, origin, address, domain, nameFile, auth, port = 25565,
   maxServers = 32, perUser = 1, maxPlayers = 64, totalPlayers = 512 }) {
   if (domain) {
+    if (!auth) throw Error('Missing account service');
     domain = domain.toLowerCase();
     if (address || domain.length > 226 || !domain.includes('.') ||
         !domain.split('.').every(s => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(s))) {
@@ -247,17 +248,16 @@ export function createRelay({ key, cert, origin, address, domain, nameFile, port
   });
   minecraft.maxConnections = totalPlayers + 128;
 
-  // Only a trusted loopback proxy may set this header. Never take the user
-  // from a query parameter, the Minecraft handshake or the tunnel hello.
-  function identity(req) {
-    if (!domain) return 'private';
-    const user = req.headers['x-acloud-user'];
-    return typeof user === 'string' && /^[a-zA-Z0-9_-]{1,48}$/.test(user) ? user : null;
-  }
-
-  const gateway = httpServer((req, res) => {
-    const user = identity(req);
-    if (!user) return res.writeHead(403).end();
+  const gateway = httpServer({ requestTimeout: 15000 }, (req, res) => {
+    if (auth && req.url.startsWith('/auth/')) {
+      auth.handle(req, res).catch(() => {
+        if (!res.headersSent) res.writeHead(500);
+        res.end();
+      });
+      return;
+    }
+    const user = domain ? auth.session(req)?.user : 'private';
+    if (!user) return res.writeHead(401, { 'Cache-Control': 'no-store' }).end();
     if (domain && req.method === 'GET' && req.url === '/relay/config') {
       return res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
         .end(JSON.stringify({ user, domain, fingerprint, perUser }));
@@ -266,13 +266,16 @@ export function createRelay({ key, cert, origin, address, domain, nameFile, port
   });
   const sockets = new WebSocketServer({ noServer: true, maxPayload: 8 << 20 });
   gateway.on('upgrade', (req, socket, head) => {
-    const user = identity(req);
-    if (!user || req.url !== '/relay/ws' || req.headers.origin !== origin ||
+    const current = auth?.session(req);
+    const user = domain ? current?.user : 'private';
+    const endpoint = domain ? '/relay/ws?user=' + user : '/relay/ws';
+    if (!user || req.url !== endpoint || req.headers.origin !== origin ||
         sockets.clients.size >= totalPlayers + maxServers * 2 + 4 ||
         accounts.get(user)?.connections >= perUser * (maxPlayers + 1) + 4) {
       return socket.destroy();
     }
     sockets.handleUpgrade(req, socket, head, (ws) => {
+      if (current) auth.track(current.id, ws);
       const account = accounts.get(user) ?? newAccount(user);
       accounts.set(user, account);
       account.connections++;

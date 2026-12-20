@@ -31,8 +31,8 @@ work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 cd "$work"
 mkdir -p bin tools/web-relay web
-cp "$src"/tools/web-relay/{server.js,relay.js,relay.test.js,names.js,routing.js,site.js,package.json,package-lock.json,Caddyfile.platform,platform.sh,acloud-relay.service} tools/web-relay/
-cp "$src"/web/{*.js,*.css,index.html,LICENSE,NOTICE,THIRD-PARTY-LICENSES} web/
+cp "$src"/tools/web-relay/{server.js,accounts.js,accounts.test.js,recover.js,acloud-passwd,relay.js,relay.test.js,names.js,routing.js,site.js,package.json,package-lock.json,Caddyfile.platform,platform.sh,acloud-relay.service} tools/web-relay/
+cp "$src"/web/{*.js,*.css,index.html,login.html,LICENSE,NOTICE,THIRD-PARTY-LICENSES} web/
 cp "$src"/{LICENSE,NOTICE} .
 fetch() { curl -fsSL --retry 3 --connect-timeout 15 --max-time 300 --proto '=https' "$1" -o "$2"; }
 if [[ -s $src/web/soulshale-web.wasm ]]; then
@@ -80,6 +80,7 @@ cp -a "$work/bin" "$work/tools" "$work/relay.env" "$work/LICENSE" "$work/NOTICE"
 chown -R root:acloud-relay "$target"
 chmod -R u=rwX,g=rX,o= "$target"
 chmod 0750 "$target"/bin/{node,caddy}
+install -m 0700 acloud-passwd /usr/local/sbin/acloud-passwd
 install -m 0644 acloud-relay.service "$unit"
 systemctl daemon-reload
 systemctl enable --now acloud-relay.service
