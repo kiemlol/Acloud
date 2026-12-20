@@ -2,7 +2,7 @@
 # Update only application files on a VPS created by install-ubuntu.sh.
 set -euo pipefail
 umask 077
-revision=fcdcd87c2580200cb24f50c7920c683f5ff3e334
+revision=5ba5f6d3241b9ee19cd7064f66e87fba66a8c4e0
 root=/opt/acloud-relay
 relay="$root/tools/web-relay"
 node="$root/bin/node"
