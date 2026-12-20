@@ -17,10 +17,11 @@ use crate::Result;
 
 const TARGET: &str = "wasm32-wasip1-threads";
 /// The host's files copied next to the module.
-const HOST_FILES: [&str; 15] = [
+const HOST_FILES: [&str; 16] = [
     "index.html",
     "style.css",
     "app.js",
+    "scene.js",
     "runtime.js",
     "store.js",
     "mirror.js",

@@ -1,5 +1,8 @@
 # Private relay for the browser server
 
+For separate user accounts and one address per world, use the
+[multi-user platform](PLATFORM.md). The instructions below cover single-owner mode.
+
 Run one Java Edition server at a time on a fixed IPv4 address or DNS name.
 The world and Rust server stay in your tab. A small Node.js service on a
 public host passes Minecraft connections to the tab over secure WebSockets.

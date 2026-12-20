@@ -10,9 +10,9 @@
 //   zip.exportTo(id, writable, { what }) / exportFile(id, { what }) / importFrom(id, file)
 //   folder.attach(id, handle) / detach(id) / sync(id) / status(id) / permit(id) / resolve(id, keep, { backup })
 //   tunnel.captcha(id)                     null, or { url, ticket, solved() } before a start
-//   start(id, { eulaAccepted, memoryMiB, tunnelTicket, relay, onOutput, onEvent, onExit }) → session
+//   start(id, { eulaAccepted, memoryMiB, cores, tunnelTicket, relay, onOutput, onEvent, onExit }) → session
 //   session.send(line) / complete(text) / stop() / save() / kill() / running
-//   defaults({ memoryMiB })                the memory (512/1024/1536/2048), cores, view distance
+//   defaults({ memoryMiB, cores })         the memory (512/1024/1536/2048), cores, view distance
 //
 // Layout in the origin private file system:
 //   soulshale/servers/<id>.json        page metadata (name, times, the folder of the files)
@@ -29,9 +29,9 @@ import * as store from './store.js';
 import { ZipReader, ZipWriter } from './zip.js';
 
 const ROOT = 'soulshale';
-const SERVERS = `${ROOT}/servers`;
+let SERVERS = `${ROOT}/servers`;
 const CACHE = `${ROOT}/cache`;
-const TMP = `${ROOT}/tmp`;
+let TMP = `${ROOT}/tmp`;
 const MiB = 1 << 20;
 const PAGE = 65536;
 // Free space below this (or below a tenth of the quota) counts as low.
@@ -81,7 +81,15 @@ export class RuntimeError extends Error {
 // ----- setup -----
 
 // Sets the module's URL (the web bundle names it with its hash).
-export function init({ wasm, relayFingerprint } = {}) {
+export function init({ wasm, relayFingerprint, account } = {}) {
+  if (account !== undefined) {
+    if (typeof account !== 'string' || !/^[a-zA-Z0-9_-]{1,48}$/.test(account) || sessions.size) {
+      throw new RuntimeError('account', 'Invalid account or a server is already running.');
+    }
+    // A browser profile may have visited this origin with a different account.
+    SERVERS = `${ROOT}/accounts/${account}/servers`;
+    TMP = `${ROOT}/accounts/${account}/tmp`;
+  }
   if (relayFingerprint !== undefined) {
     // Trusted deployment setting, never read from a link or imported world.
     if (typeof relayFingerprint !== 'string' || !/^[a-f0-9]{64}$/.test(relayFingerprint) || (!DEVELOPER && location.protocol !== 'https:')) {
@@ -123,10 +131,30 @@ function module() {
 
 // ----- support and device -----
 
-function mobile() {
-  if (navigator.userAgentData && typeof navigator.userAgentData.mobile === 'boolean') return navigator.userAgentData.mobile;
-  const coarse = globalThis.matchMedia?.('(pointer: coarse)').matches;
-  return Boolean(coarse && Math.min(screen.width, screen.height) < 768);
+function deviceInfo() {
+  const reported = navigator.hardwareConcurrency;
+  const reportedCores = Number.isSafeInteger(reported) && reported > 0 ? reported : null;
+  const touch = (navigator.maxTouchPoints ?? 0) > 0;
+  const small = Math.min(globalThis.screen?.width ?? Infinity, globalThis.screen?.height ?? Infinity) < 768;
+  return {
+    reportedCores,
+    cores: reportedCores ?? 1,
+    memoryGiB: navigator.deviceMemory ?? null,
+    mobile: Boolean(navigator.userAgentData?.mobile || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
+      || (touch && (small || navigator.platform === 'MacIntel'))),
+  };
+}
+
+// Device Memory reports a rounded size, not free RAM. Use it for an initial
+// budget only. Thread stacks, the browser and the OS also need space.
+export function devicePlan({ mobile, memoryGiB, cores }) {
+  const low = memoryGiB != null && memoryGiB < 4;
+  const compact = mobile || low;
+  let memoryMiB = 1024;
+  if (low || (mobile && !memoryGiB)) memoryMiB = 512;
+  else if (mobile && memoryGiB >= 8) memoryMiB = 1536;
+  const maxCores = compact ? (memoryMiB === 512 ? 1 : memoryMiB === 1024 ? 2 : 3) : 8;
+  return { memoryMiB, compact, cores: Math.max(1, Math.min(maxCores, Math.floor(cores / 2))) };
 }
 
 // A tiny module with a shared memory and an atomic: whether the browser runs wasm threads.
@@ -156,14 +184,10 @@ export async function support() {
   }
   if (typeof CompressionStream === 'undefined' || typeof DecompressionStream === 'undefined') missing.push('CompressionStream');
   if (!navigator.locks) missing.push('Web Locks');
-  const device = {
-    cores: navigator.hardwareConcurrency || 1,
-    memoryGiB: navigator.deviceMemory ?? null,
-    mobile: mobile(),
-  };
-  const memory = device.memoryGiB !== null && device.memoryGiB < 4 ? 'too-little' : 'ok';
+  const device = deviceInfo();
+  const memory = device.memoryGiB !== null && device.memoryGiB < 4 ? 'low' : 'ok';
   return {
-    ok: missing.length === 0 && !device.mobile && memory === 'ok',
+    ok: missing.length === 0,
     missing,
     mobile: device.mobile,
     memory,
@@ -174,7 +198,6 @@ export async function support() {
 
 // The memory choices of a server (MiB): never more than 2 GiB, the host plays on the same machine.
 export const MEMORY_CHOICES = [512, 1024, 1536, 2048];
-const DEFAULT_MEMORY = 1024;
 
 // Every thread's stack (`soulshale_platform::thread::STACK`, `RUST_MIN_STACK`) is reserved in
 // the memory, of which a thread touches only the little it uses: untouched pages take no RAM.
@@ -187,29 +210,52 @@ const MAX_PAGES = 65536;
 
 // Room for the threads the server runs at once with `cores` cores (worker pools, storage,
 // network, the scoped threads of the start): measured 23 at 4 cores and 33 at 8, twice that.
-const maxThreads = (cores) => 5 * cores + 24;
+const THREADS_PER_CORE = 5;
+const BASE_THREADS = 24;
+const maxThreads = (cores) => THREADS_PER_CORE * cores + BASE_THREADS;
 
-// The memory, cores and budget a start uses: `memoryMiB` one of MEMORY_CHOICES (default
-// 1024; others are refused with `memory`). Half the cores (1–8), at most one per 128 MiB.
-// The memory's maximum (`pages`) is `memoryMiB` and room for the threads' stacks on top, as
-// their reservations take address space but hardly RAM; the server's memory budget is
-// `memoryMiB` less the module's fixed memory, and its live heap stays within it
-// (`performance.overload.memory-percent`). `viewDistance` is the form's default for a new world.
-export function defaults({ memoryMiB = DEFAULT_MEMORY } = {}) {
+// The maximum includes room for stack reservations outside the live heap.
+// The form can override the device recommendation for individual servers.
+export function defaults({ memoryMiB, cores } = {}) {
+  const device = deviceInfo();
+  const plan = devicePlan(device);
+  memoryMiB ??= plan.memoryMiB;
   if (!MEMORY_CHOICES.includes(memoryMiB)) {
     throw new RuntimeError('memory', `The memory is one of ${MEMORY_CHOICES.join(', ')} MiB.`);
   }
-  const bytes = memoryMiB * MiB;
-  const cores = Math.max(1, Math.min(8, Math.floor((navigator.hardwareConcurrency || 2) / 2), Math.floor(bytes / (128 * MiB))));
-  const pages = Math.min(MAX_PAGES, ((memoryMiB + maxThreads(cores) * STACK_MiB) * MiB) / PAGE);
+  // Manual choices use the reported processors. Keep enough address
+  // space for the heap and all stack reservations inside wasm32.
+  const stacks = (MAX_PAGES * PAGE / MiB - memoryMiB) / STACK_MiB;
+  const maxCores = Math.min(device.cores, Math.floor((stacks - BASE_THREADS) / THREADS_PER_CORE));
+  if (cores === undefined) cores = Math.min(plan.cores, maxCores, Math.floor(memoryMiB / 128));
+  if (!Number.isInteger(cores) || cores < 1 || cores > maxCores) {
+    throw new RuntimeError('cores', `Choose between 1 and ${maxCores} CPU threads.`);
+  }
+  const pages = (memoryMiB + maxThreads(cores) * STACK_MiB) * MiB / PAGE;
   const budgetMiB = memoryMiB - FIXED_MiB;
-  const viewDistance = budgetMiB < 1024 ? 6 : budgetMiB < 2048 ? 8 : 10;
-  return { memoryMiB, pages, cores, budgetMiB, viewDistance };
+  const viewDistance = plan.compact ? (memoryMiB <= 1024 ? 4 : 6) : budgetMiB < 1024 ? 6 : 8;
+  return { memoryMiB, pages, cores, maxCores, budgetMiB, viewDistance };
 }
 
 // ----- storage -----
 
 export const storage = {
+  // A best-effort metadata snapshot, not an export: do not pause saves or
+  // acquire a run lock just to update the dashboard. Exclude shared mounts.
+  async serverBytes(id) {
+    const value = await meta(id);
+    const session = sessions.get(id);
+    let source;
+    if (session) {
+      source = store.kernelSource(internals.get(session));
+    } else {
+      const dir = await store.folderAt(await store.opfsRoot(), folderPath(value));
+      if (!dir) return 0;
+      source = store.handleSource(dir);
+    }
+    const files = await store.walk(source);
+    return files.reduce((sum, file) => sum + file.size, 0);
+  },
   // { usage, quota, free, low, persisted }.
   async estimate() {
     const { usage = 0, quota = 0 } = await navigator.storage.estimate();
@@ -392,8 +438,8 @@ export async function discoverRelay() {
 }
 
 // The storage, mounts and environment of a run of the server `value`.
-function runOptions(value, { memoryMiB, env = {}, relay }) {
-  const { pages, cores, budgetMiB } = defaults({ memoryMiB });
+function runOptions(value, { resources, env = {}, relay }) {
+  const { pages, cores, budgetMiB, memoryMiB: chosen } = resources;
   return {
     maximum: pages,
     storage: { module: storageModule, root: folderPath(value) },
@@ -408,7 +454,7 @@ function runOptions(value, { memoryMiB, env = {}, relay }) {
       SOULSHALE_CORES: String(cores),
       SOULSHALE_PERFORMANCE__BUDGET__MEMORY: String(budgetMiB),
       // The chosen memory in bytes, for the shell's memory statistics.
-      SOULSHALE_WEB_MEMORY_LIMIT: String(memoryMiB * MiB),
+      SOULSHALE_WEB_MEMORY_LIMIT: String(chosen * MiB),
       ...(DEVELOPER ? developerEnv : {}),
       ...privateRelay?.env,
       ...env,
@@ -429,13 +475,13 @@ async function runShell(value, args) {
   const { module: compiledModule, limits } = await module();
   let out = '';
   let err = '';
-  const { memoryMiB } = defaults();
+  const resources = defaults();
   return new Promise((resolve, reject) => {
     startServer({
       module: compiledModule,
       limits,
       args,
-      ...runOptions(value, { memoryMiB }),
+      ...runOptions(value, { resources }),
       onOutput: (text, stream) => {
         if (stream === 'stderr') err += text;
         else out += text;
@@ -479,7 +525,8 @@ export const settings = {
 // (`<id>.relays.tunnel.soulshale.org`); the tunnel goes through its gateway while that answers.
 // Throws a RuntimeError: `busy` (another tab), `another-running` (another server runs in this
 // browser), `folder-conflict` (see folder.resolve).
-export async function start(id, { eulaAccepted = false, memoryMiB, tunnelTicket, relay, onOutput = () => {}, onEvent = () => {}, onExit = () => {} } = {}) {
+export async function start(id, { eulaAccepted = false, memoryMiB, cores, tunnelTicket, relay, onOutput = () => {}, onEvent = () => {}, onExit = () => {} } = {}) {
+  const resources = defaults({ memoryMiB, cores });
   if (sessions.has(id)) throw new RuntimeError('running', 'The server is already running.');
   const value = await meta(id);
   const running = await hold('soulshale:running');
@@ -498,12 +545,11 @@ export async function start(id, { eulaAccepted = false, memoryMiB, tunnelTicket,
     current = await folderBeforeStart(value, onEvent);
     await acceptEula(current, eulaAccepted);
     await store.remove(`${TMP}/${id}`);
-    defaults({ memoryMiB });
     const [{ module: compiledModule, limits }, selectedRelay] = await Promise.all([
       module(), relay === undefined ? discoverRelay() : relay,
     ]);
     onEvent({ event: 'storage', ...(await storage.estimate()) });
-    const session = await launch(current, { memoryMiB, tunnelTicket, relay: selectedRelay, compiledModule, limits, onOutput, onEvent, onExit, releaseAll });
+    const session = await launch(current, { resources, tunnelTicket, relay: selectedRelay, compiledModule, limits, onOutput, onEvent, onExit, releaseAll });
     return session;
   } catch (error) {
     releaseAll();
@@ -578,7 +624,7 @@ async function acceptEula(value, accepted) {
     + `#${date}\neula=true\n`);
 }
 
-async function launch(value, { memoryMiB, tunnelTicket, relay, compiledModule, limits, onOutput, onEvent, onExit, releaseAll }) {
+async function launch(value, { resources, tunnelTicket, relay, compiledModule, limits, onOutput, onEvent, onExit, releaseAll }) {
   const id = value.id;
   const listeners = new Set();
   const timers = [];
@@ -632,7 +678,7 @@ async function launch(value, { memoryMiB, tunnelTicket, relay, compiledModule, l
   server = await startServer({
     module: compiledModule,
     limits,
-    ...runOptions(value, { memoryMiB, env: tunnelTicket ? { SOULSHALE_TUNNEL_TICKET: tunnelTicket } : {}, relay }),
+    ...runOptions(value, { resources, env: tunnelTicket ? { SOULSHALE_TUNNEL_TICKET: tunnelTicket } : {}, relay }),
     onOutput: (text, stream) => {
       notify('output', text);
       onOutput(text, stream);

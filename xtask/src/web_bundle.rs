@@ -19,7 +19,7 @@ use crate::Result;
 
 /// The runtime (`runtime.js`, the page's one import, and what it loads) followed by the
 /// developer page, which imports the runtime relatively and so sits next to it.
-const FILES: [&str; 14] = [
+const FILES: [&str; 15] = [
     "soulshale-web.wasm",
     "runtime.js",
     "store.js",
@@ -33,6 +33,7 @@ const FILES: [&str; 14] = [
     "storage-opfs.js",
     "index.html",
     "app.js",
+    "scene.js",
     "style.css",
 ];
 

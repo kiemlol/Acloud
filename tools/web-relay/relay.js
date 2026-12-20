@@ -1,12 +1,13 @@
-// Single-owner browser relay. The authenticated reverse proxy admits only the
-// operator to the gateway. Players only ever see the separate Minecraft port.
-import { createPublicKey, randomBytes, verify } from 'node:crypto';
+// Caddy authenticates browser users. Players only see the Minecraft port.
+// A relay without a domain preserves the original single-server operation.
+import { createHash, createPublicKey, randomBytes, verify, X509Certificate } from 'node:crypto';
 import { createServer as httpServer } from 'node:http';
 import { createServer as tcpServer } from 'node:net';
 import { createServer as tlsServer } from 'node:tls';
 import { WebSocketServer, createWebSocketStream } from 'ws';
 
-const MAX_PLAYERS = 64;
+import { routeHandshake } from './routing.js';
+
 const ALPN = 'soulshale-relay/1';
 
 function field(text) {
@@ -32,7 +33,7 @@ function control(socket, register) {
   let key;
   let online = false;
   let length = 0;
-  socket.on('readable', () => {
+  socket.on('readable', function onFrame() {
     try {
       while (!socket.destroyed) {
         if (!length) {
@@ -43,6 +44,7 @@ function control(socket, register) {
         }
         const msg = socket.read(length);
         if (!msg) return;
+        if (msg.length !== length) return socket.destroy();
         length = 0;
         if (!key) {
           if (msg.length < 37 || msg[0] !== 1 || ![1, 2].includes(msg.readUInt16BE(1))) return socket.destroy();
@@ -57,7 +59,10 @@ function control(socket, register) {
             socket.exportKeyingMaterial(32, 'EXPORTER-soulshale-relay-auth'),
           ]);
           if (msg[0] !== 2 || !verify(null, proof, key, msg.subarray(1))) return socket.destroy();
-          if (!register()) return;
+          if (!register(key)) {
+            socket.off('readable', onFrame);
+            return;
+          }
           online = true;
           socket.setTimeout(45000);
         } else if (msg[0] === 3 && msg.length === 9) {
@@ -107,82 +112,153 @@ async function api(req, res) {
   }
 }
 
-export function createRelay({ key, cert, origin, address }) {
-  const join = frame(0x82, field('private'), field(address), Buffer.from([0, 0, 0, MAX_PLAYERS]));
-  const pending = new Map();
-  const players = new Set();
-  let owner;
-  const tls = tlsServer({ key, cert, minVersion: 'TLSv1.3', handshakeTimeout: 10000, ALPNProtocols: [ALPN] }, (socket) => {
-    control(socket, () => {
-      if (owner) {
-        socket.end(frame(0x83, Buffer.from([6]), field('Another server is online')));
-        return false;
-      }
-      owner = socket;
-      socket.once('close', () => {
-        owner = undefined;
-        pending.clear();
-        for (const player of players) player.destroy();
+// A stable label requires both the same authenticated account and proof of
+// possession of the same tunnel.key. Local world names never enter DNS.
+function labelFor(user, key) {
+  const digest = createHash('sha256').update(user).update('\0')
+    .update(key.export({ type: 'spki', format: 'der' })).digest('hex');
+  return 's-' + digest.slice(0, 20);
+}
+
+function bindStream(stream, account) {
+  const timer = setTimeout(() => stream.destroy(), 10000);
+  stream.once('close', () => clearTimeout(timer));
+  let first;
+  function identify() {
+    first ??= stream.read(1);
+    if (!first) return;
+    if (first[0] === 0x16) {
+      stream.off('readable', identify);
+      stream.unshift(first);
+      clearTimeout(timer);
+      account.tls.emit('connection', stream);
+      return;
+    }
+    const rest = stream.read(23);
+    if (!rest) return;
+    stream.off('readable', identify);
+    clearTimeout(timer);
+    const greeting = Buffer.concat([first, rest]);
+    if (!greeting.subarray(0, 8).equals(Buffer.from('SSRSTRM1'))) return stream.destroy();
+    const id = greeting.subarray(8).toString('hex');
+    const player = account.pending.get(id);
+    if (!player || player.destroyed) return stream.destroy();
+    account.pending.delete(id);
+    player.setTimeout(0);
+    player.once('close', () => stream.destroy());
+    stream.once('close', () => player.destroy());
+    stream.write(proxyHeader(player));
+    stream.pipe(player).pipe(stream);
+  }
+  stream.on('readable', identify);
+}
+
+export function createRelay({ key, cert, origin, address, domain, port = 25565,
+  maxServers = 32, perUser = 1, maxPlayers = 64, totalPlayers = 512 }) {
+  if (domain) {
+    domain = domain.toLowerCase();
+    if (address || domain.length > 226 || !domain.includes('.') ||
+        !domain.split('.').every(s => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(s))) {
+      throw new Error('Set PLAYER_DOMAIN to a DNS suffix such as play.example.org without *.');
+    }
+  } else if (!address) {
+    throw new Error('Missing player address');
+  }
+  const fingerprint = new X509Certificate(cert).fingerprint256.replaceAll(':', '').toLowerCase();
+  const accounts = new Map();
+  const routes = new Map();
+  let active = 0;
+
+  function newAccount(user) {
+    const account = { pending: new Map(), connections: 0, running: 0 };
+    account.tls = tlsServer({ key, cert, minVersion: 'TLSv1.3', handshakeTimeout: 10000, ALPNProtocols: [ALPN] }, (socket) => {
+      control(socket, (publicKey) => {
+        const name = domain ? labelFor(user, publicKey) : 'private';
+        const host = domain ? `${name}.${domain}` : address;
+        if (routes.has(host) || account.running >= perUser || routes.size >= maxServers) {
+          const reason = routes.has(host) ? 'Server already online' :
+            account.running >= perUser ? 'Account server limit reached' : 'Relay full';
+          socket.end(frame(0x83, Buffer.from([6]), field(reason)));
+          return false;
+        }
+        const players = new Set();
+        routes.set(host, { socket, players, account });
+        account.running++;
+        socket.once('close', () => {
+          routes.delete(host);
+          account.running--;
+          for (const player of players) player.destroy();
+        });
+        const max = Buffer.alloc(4);
+        max.writeUInt32BE(maxPlayers);
+        const join = domain && port !== 25565 ? `${host}:${port}` : host;
+        socket.write(frame(0x82, field(name), field(join), max));
+        return true;
       });
-      socket.write(join);
-      return true;
     });
-  });
+    return account;
+  }
 
   const minecraft = tcpServer({ pauseOnConnect: true }, (player) => {
-    if (!owner || owner.destroyed || players.size >= MAX_PLAYERS) return player.destroy();
-    const token = randomBytes(16);
-    const id = token.toString('hex');
-    players.add(player);
-    pending.set(id, player);
     player.on('error', () => player.destroy());
-    player.once('close', () => {
-      players.delete(player);
-      pending.delete(id);
-    });
-    player.setTimeout(10000, () => player.destroy());
-    if (!owner.write(frame(0x84, token))) player.destroy();
+    function route(host) {
+      const server = routes.get(host);
+      if (!server || server.socket.destroyed || server.players.size >= maxPlayers ||
+          active >= totalPlayers || player.destroyed) return player.destroy();
+      const { socket, players, account } = server;
+      const token = randomBytes(16);
+      const id = token.toString('hex');
+      players.add(player);
+      active++;
+      account.pending.set(id, player);
+      player.once('close', () => {
+        active--;
+        players.delete(player);
+        account.pending.delete(id);
+      });
+      player.setTimeout(10000, () => player.destroy());
+      if (!socket.write(frame(0x84, token))) player.destroy();
+    }
+    if (domain) routeHandshake(player, route);
+    else route(address);
   });
+  minecraft.maxConnections = totalPlayers + 128;
 
-  const gateway = httpServer(api);
+  // Only a trusted loopback proxy may set this header. Never take the user
+  // from a query parameter, the Minecraft handshake or the tunnel hello.
+  function identity(req) {
+    if (!domain) return 'private';
+    const user = req.headers['x-acloud-user'];
+    return typeof user === 'string' && /^[a-zA-Z0-9_-]{1,48}$/.test(user) ? user : null;
+  }
+
+  const gateway = httpServer((req, res) => {
+    const user = identity(req);
+    if (!user) return res.writeHead(403).end();
+    if (domain && req.method === 'GET' && req.url === '/relay/config') {
+      return res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
+        .end(JSON.stringify({ user, domain, fingerprint, perUser }));
+    }
+    return api(req, res);
+  });
   const sockets = new WebSocketServer({ noServer: true, maxPayload: 8 << 20 });
   gateway.on('upgrade', (req, socket, head) => {
-    if (req.url !== '/relay/ws' || req.headers.origin !== origin || sockets.clients.size >= MAX_PLAYERS + 4) {
+    const user = identity(req);
+    if (!user || req.url !== '/relay/ws' || req.headers.origin !== origin ||
+        sockets.clients.size >= totalPlayers + maxServers * 2 + 4 ||
+        accounts.get(user)?.connections >= perUser * (maxPlayers + 1) + 4) {
       return socket.destroy();
     }
     sockets.handleUpgrade(req, socket, head, (ws) => {
+      const account = accounts.get(user) ?? newAccount(user);
+      accounts.set(user, account);
+      account.connections++;
+      ws.once('close', () => {
+        if (--account.connections === 0) accounts.delete(user);
+      });
       const stream = createWebSocketStream(ws);
       stream.on('error', () => stream.destroy());
-      const timer = setTimeout(() => stream.destroy(), 10000);
-      ws.once('close', () => clearTimeout(timer));
-      let first;
-      function identify() {
-        first ??= stream.read(1);
-        if (!first) return;
-        if (first[0] === 0x16) {
-          stream.unshift(first);
-          stream.off('readable', identify);
-          clearTimeout(timer);
-          tls.emit('connection', stream);
-          return;
-        }
-        const rest = stream.read(23);
-        if (!rest) return;
-        const greeting = Buffer.concat([first, rest]);
-        stream.off('readable', identify);
-        clearTimeout(timer);
-        if (!greeting.subarray(0, 8).equals(Buffer.from('SSRSTRM1'))) return stream.destroy();
-        const id = greeting.subarray(8).toString('hex');
-        const player = pending.get(id);
-        if (!player || player.destroyed) return stream.destroy();
-        pending.delete(id);
-        player.setTimeout(0);
-        player.once('close', () => stream.destroy());
-        stream.once('close', () => player.destroy());
-        stream.write(proxyHeader(player));
-        stream.pipe(player).pipe(stream);
-      }
-      stream.on('readable', identify);
+      bindStream(stream, account);
     });
   });
   return { gateway, minecraft };

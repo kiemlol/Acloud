@@ -1,0 +1,28 @@
+[Unit]
+Description=Acloud Minecraft relay and HTTPS dashboard
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec=120
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=acloud-relay
+Group=acloud-relay
+StateDirectory=acloud-relay
+WorkingDirectory=/opt/acloud-relay/tools/web-relay
+Environment=HOME=/var/lib/acloud-relay
+Environment=PATH=/opt/acloud-relay/bin:/usr/bin:/bin
+EnvironmentFile=/opt/acloud-relay/relay.env
+ExecStart=/bin/bash platform.sh run ${WEB_HOST} ${PLAYER_DOMAIN}
+Restart=always
+RestartSec=6
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+UMask=0077
+[Install]
+WantedBy=multi-user.target

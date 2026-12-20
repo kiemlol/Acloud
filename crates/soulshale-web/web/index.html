@@ -1,53 +1,163 @@
 <!doctype html>
-<html lang="en">
+<html lang="vi">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <!-- For a private gateway see tools/web-relay/README.md. -->
-  <title>Soulshale in the browser</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101116">
+  <title>Acloud • Quản lý máy chủ</title>
   <link rel="stylesheet" href="style.css">
   <script type="module" src="app.js"></script>
 </head>
 <body>
+  <div id="shade" hidden></div>
+  <aside id="sidebar" inert>
+    <div class="brand"><svg viewBox="0 0 42 38" aria-hidden="true"><path fill="#a899ff" d="M20 1 38 11 21 21 3 11Z"/><path fill="#8364ff" d="M3 14 19.5 23.5V37L3 27.5Z"/><path fill="#6449d7" d="M22.5 23.5 38 14v13.5L22.5 37Z"/><path fill="#ecedff" d="M20 6 29 11 20.5 16 12 11Z"/></svg>Acloud</div>
+    <div class="group">Máy chủ</div>
+    <nav>
+      <button data-page="home" data-icon="grid" aria-current="page">Tổng quan</button>
+      <button data-page="terminal" data-icon="terminal">Console</button>
+      <button data-page="people" data-icon="users">Người chơi <span id="count">0</span></button>
+      <button data-page="performance" data-icon="pulse">Hiệu suất</button>
+      <div class="group">Quản lý</div>
+      <button data-page="config" data-icon="sliders" id="settings">Cấu hình</button>
+      <button data-page="backups" data-icon="archive">Sao lưu</button>
+    </nav>
+    <div class="spacer"></div>
+    <button class="help" data-icon="help" data-open="guide">Hướng dẫn</button>
+    <div class="profile"><div id="avatar">A</div><div><strong id="account">Cá nhân</strong><small id="account-info">Trên thiết bị này</small></div></div>
+  </aside>
   <main>
-    <h1>Soulshale <small>in the browser (developer page)</small></h1>
-    <p id="unsupported" hidden></p>
-    <section id="setup">
-      <div class="buttons">
-        <select id="server" aria-label="Server"></select>
-        <button id="create">New</button>
-        <button id="rename" disabled>Rename</button>
-        <button id="remove" disabled>Remove</button>
-        <button id="settings" disabled>Settings</button>
+    <div class="topbar" inert>
+      <button class="icon" id="menu" aria-label="Mở trình đơn" data-icon="menu" aria-expanded="false"></button>
+      <h1 id="page-title">Tổng quan</h1>
+      <div class="select-box" data-icon="server"><select id="server" aria-label="Chọn máy chủ"></select><i data-icon="down"></i></div>
+      <button id="create" disabled data-icon="plus" aria-label="Tạo máy chủ"><span>Tạo máy chủ</span></button>
+    </div>
+    <div id="unsupported" class="notice" role="alert" hidden></div>
+    <section id="setup" hidden>
+      <article id="hero" class="card">
+        <div class="banner">
+          <canvas id="scene" width="510" height="108" aria-hidden="true"></canvas>
+          <div class="hero-copy">
+            <div id="status" role="status">Đã dừng</div>
+            <div class="name"><h2 id="title"></h2><button id="rename" class="icon" data-icon="edit" aria-label="Đổi tên"></button></div>
+            <div class="version"><i class="block"></i>Minecraft Java <span>26.4</span><span id="resource-summary"></span></div>
+            <div class="actions">
+              <button class="primary" id="start" data-icon="play">Khởi động</button>
+              <button class="danger" id="stop" data-icon="stop" hidden>Dừng</button>
+              <button id="restart" data-icon="restart" hidden>Khởi động lại</button>
+              <button id="quick-config" data-icon="gear" data-goto="config">Cấu hình</button>
+            </div>
+          </div>
+        </div>
+        <div id="tunnel"><i data-icon="globe"></i><span class="label">Địa chỉ máy chủ</span><strong id="address"></strong><span id="relay-state"></span>
+          <button id="copy-address" data-icon="copy" title="Sao chép địa chỉ" aria-label="Sao chép địa chỉ" disabled><span>Sao chép</span></button>
+        </div>
+      </article>
+      <div id="captcha" class="notice" hidden><a id="captcha-link" target="_blank" rel="noopener">Mở trang xác minh relay</a> để tiếp tục khởi động.</div>
+      <div class="notice" id="warning" hidden></div>
+      <div class="metrics" data-view="home performance">
+        <article class="card stat" style="--accent:#54cce3"><div><i data-icon="cpu"></i>CPU đã chọn</div><strong id="cpu">—</strong> <small id="cpu-limit"></small><progress id="cpu-bar" aria-label="Số luồng CPU đã chọn trên tổng số trình duyệt báo" value="0"></progress></article>
+        <article class="card stat" style="--accent:#a992ff"><div><i data-icon="ram"></i>RAM đang dùng</div><strong id="ram">0</strong> <small id="ram-limit"></small><progress id="ram-bar" aria-label="RAM máy chủ đang dùng" value="0"></progress></article>
+        <article class="card stat" style="--accent:#ec91ba"><div><i data-icon="disk"></i>Lưu trữ chung</div><strong id="disk">—</strong> <small id="disk-limit"></small><progress id="disk-bar" aria-label="Dung lượng trang web đã dùng trên hạn mức chung" value="0" hidden></progress></article>
+        <article class="card stat" style="--accent:#59d6b0"><div><i data-icon="pulse"></i>Hiệu suất TPS</div><strong id="tps">—</strong> <small>/ 20</small><progress id="tps-bar" value="0" max="20"></progress></article>
+        <article class="card stat" style="--accent:#70b8ff"><div><i data-icon="users"></i>Người chơi</div><strong id="online">0</strong> <small id="max-players"></small><progress id="players-bar" value="0"></progress></article>
+        <article class="card stat" style="--accent:#f6b773"><div><i data-icon="clock"></i>Thời gian chạy</div><strong id="uptime">00:00:00</strong><small id="time-caption">Chưa hoạt động</small></article>
       </div>
-      <label><input type="checkbox" id="eula"> I accept the
-        <a href="https://aka.ms/MinecraftEULA" target="_blank" rel="noopener">Minecraft EULA</a></label>
-      <label>Memory <select id="memory">
-        <option value="">default</option><option>512</option><option>1024</option><option>1536</option><option>2048</option>
-      </select> MiB</label>
-      <div class="buttons">
-        <button id="start" disabled>Start</button>
-        <button id="stop" disabled>Stop</button>
-        <button id="export-server" disabled>Export server (ZIP)</button>
-        <button id="export-world" disabled>Export world (ZIP)</button>
-        <label class="button">Import (ZIP)<input type="file" id="import" accept=".zip" hidden></label>
-        <button id="attach" disabled>Attach folder</button>
-        <button id="detach" disabled>Detach folder</button>
-        <button id="sync" disabled>Sync folder</button>
+      <div class="columns" data-view="home terminal">
+        <article class="card console-card">
+          <div class="heading"><h3 data-icon="terminal">Console</h3><button class="icon" id="clear" data-icon="trash" aria-label="Xóa nhật ký" title="Xóa nhật ký"></button><button class="icon" id="expand" data-icon="expand" aria-label="Phóng to hoặc thu nhỏ console"></button></div>
+          <pre id="console" tabindex="0" aria-label="Nhật ký máy chủ"></pre>
+          <form id="command"><i data-icon="right"></i><input id="line" placeholder="Nhập lệnh máy chủ…" aria-label="Lệnh máy chủ" autocomplete="off" disabled><button class="icon" id="send" data-icon="send" aria-label="Gửi lệnh" disabled></button></form>
+        </article>
+        <article class="card info" data-view="home">
+          <div class="heading"><h3 data-icon="cpu">Tài nguyên máy chủ</h3><button class="icon" id="measure" data-icon="restart" aria-label="Cập nhật dung lượng" title="Cập nhật dung lượng"></button></div>
+          <dl>
+            <div><dt>Thiết bị</dt><dd id="device"></dd></div>
+            <div><dt>Luồng CPU đã chọn</dt><dd id="threads"></dd></div>
+            <div><dt>RAM đã chọn</dt><dd id="allocation"></dd></div>
+            <div><dt>Tệp máy chủ</dt><dd id="server-size">—</dd></div>
+            <div><dt>Trang web còn trống</dt><dd id="storage"></dd></div>
+          </dl>
+          <button data-icon="sliders" data-goto="config">Điều chỉnh tài nguyên</button>
+        </article>
       </div>
-      <p id="tunnel" hidden>Relay <span id="relay-state"></span>
-        <strong id="address"></strong> <button id="copy-address" hidden>Copy address</button>
-      </p>
-      <p id="captcha" hidden>Before friends can join, confirm once that a person runs this
-        server: <a id="captcha-link" target="_blank" rel="noopener">open the check</a> (a window
-        should have opened). The server starts as soon as it is done.</p>
-      <p class="hint">The server runs in this tab and keeps its files in the browser's private
-        storage of this site. Keep the tab open while you play.</p>
+      <article class="card panel" data-view="people" hidden>
+        <h3 data-icon="users">Người chơi trực tuyến</h3>
+        <ul id="player-list"></ul>
+        <p class="muted">Dùng lệnh <code>whitelist add tên_người_chơi</code> trong Console để thêm người được phép vào máy chủ.</p>
+      </article>
+      <article class="card panel" data-view="performance" hidden>
+        <h3 data-icon="pulse">Lịch sử TPS</h3>
+        <div id="history"><div class="axis" aria-hidden="true"><span>20</span><span>10</span><span>0</span></div><svg viewBox="0 0 600 128" preserveAspectRatio="none"><path d="M0 4H600M0 64H600M0 124H600" stroke="#32333e"/><polygon id="area" fill="#59d6b019"/><polyline id="series" stroke="#59d6b0" stroke-width="2.5" fill="none" vector-effect="non-scaling-stroke"/></svg><span id="no-data">Chờ máy chủ gửi dữ liệu</span></div>
+        <div class="tick-load"><span>Thời gian mỗi tick</span><strong id="mspt">—</strong><progress id="tick-bar" aria-label="Thời gian xử lý tick so với mục tiêu 50 mili giây" max="50" value="0"></progress></div>
+        <dl><div><dt>Chunk đã tải</dt><dd id="chunks">—</dd></div><div><dt>Thực thể</dt><dd id="entities">—</dd></div><div><dt>Vùng nhớ WebAssembly</dt><dd id="reserved">—</dd></div></dl>
+        <p class="muted" id="last-stat"></p>
+      </article>
+      <article class="card panel" data-view="config" hidden>
+        <h3 data-icon="cpu">Tài nguyên máy chủ</h3>
+        <div class="form-grid">
+          <label>Bộ nhớ RAM<select id="memory"></select></label>
+          <label>Số luồng CPU<select id="cores"></select></label>
+        </div>
+        <p id="resource-note"></p>
+        <p id="device-note" class="muted"></p>
+        <label class="check" id="wake-label"><input id="wake" type="checkbox">Giữ màn hình sáng khi máy chủ chạy</label>
+        <hr>
+        <h3 data-icon="sliders">Thiết lập thế giới</h3>
+        <p class="muted" id="config-state"></p>
+        <form id="options" hidden>
+          <div class="form-grid">
+            <label>Tên thư mục thế giới<input name="level-name" required></label>
+            <label>Seed<input name="level-seed" placeholder="Ngẫu nhiên"></label>
+            <label>Chế độ chơi<select name="gamemode"><option value="survival">Sinh tồn</option><option value="creative">Sáng tạo</option><option value="adventure">Phiêu lưu</option><option value="spectator">Khán giả</option></select></label>
+            <label>Độ khó<select name="difficulty"><option value="peaceful">Bình yên</option><option value="easy">Dễ</option><option value="normal">Bình thường</option><option value="hard">Khó</option></select></label>
+            <label>Tầm nhìn (chunk)<input name="view-distance" type="number" min="2" max="32" required></label>
+            <label>Khoảng mô phỏng (chunk)<input name="simulation-distance" type="number" min="2" max="32" required></label>
+            <label>Số người chơi tối đa<input name="max-players" type="number" min="1" required></label>
+            <label>Mô tả máy chủ (MOTD)<input name="motd"></label>
+            <label class="check"><input type="checkbox" name="white-list">Chỉ cho phép người trong danh sách</label>
+            <label class="check"><input type="checkbox" name="enforce-whitelist">Ngắt kết nối khi bị xóa khỏi danh sách</label>
+          </div>
+          <button class="primary" data-icon="save">Lưu cấu hình</button>
+        </form>
+        <hr><button class="danger" id="remove" data-icon="trash">Xóa máy chủ</button>
+      </article>
+      <article class="card panel" data-view="backups" hidden>
+        <h3 data-icon="archive">Sao lưu và khôi phục</h3>
+        <p class="muted">Dữ liệu ở trong trình duyệt này. Bản sao toàn bộ máy chủ có cả khóa riêng của relay. Chỉ lưu ở nơi bạn tin cậy.</p>
+        <div class="actions"><button id="export-server" class="primary" data-icon="download">Tải máy chủ</button><button id="export-world" data-icon="download">Tải thế giới</button><button id="upload" data-icon="upload">Nhập ZIP</button><input id="import" type="file" accept=".zip" hidden></div>
+        <section id="folder"><hr><h3 data-icon="folder">Thư mục trên thiết bị</h3><p id="folder-state" class="muted"></p>
+          <div class="actions"><button id="attach">Liên kết thư mục</button><button id="detach">Hủy liên kết</button><button id="sync">Đồng bộ</button></div>
+        </section>
+      </article>
+      <p class="foot" id="hint" data-icon="info">Giữ tab này mở trong khi chơi. Thế giới được lưu trên thiết bị của bạn.</p>
     </section>
-    <pre id="console" aria-live="polite"></pre>
-    <form id="command">
-      <input id="line" autocomplete="off" placeholder="Console command (help, op <name>, stop)" disabled>
-    </form>
   </main>
+  <dialog id="boot">
+    <form id="launch">
+      <h3 data-icon="play">Khởi động máy chủ</h3>
+      <p id="launch-info"></p>
+      <p id="launch-note" class="muted"></p>
+      <p class="muted" id="mobile-plan" hidden></p>
+      <label class="check"><input type="checkbox" id="eula" required><span>Tôi đồng ý với <a href="https://aka.ms/MinecraftEULA" target="_blank" rel="noopener">EULA của Minecraft</a>.</span></label>
+      <div class="actions"><button type="button" data-close>Hủy</button><button class="primary" id="confirm-start">Khởi động</button></div>
+    </form>
+  </dialog>
+  <dialog id="editor">
+    <form id="name-form">
+      <h3 id="editor-title">Tạo máy chủ</h3>
+      <label>Tên máy chủ<input id="server-name" maxlength="64" required pattern=".*\S.*" autocomplete="off"></label>
+      <div class="actions"><button type="button" data-close>Hủy</button><button class="primary" id="confirm-name">Lưu</button></div>
+    </form>
+  </dialog>
+  <dialog id="guide">
+    <h3>Chạy máy chủ trên thiết bị của bạn</h3>
+    <p>Chọn máy chủ, nhấn Khởi động và đợi máy chủ sẵn sàng. Sao chép địa chỉ để mời bạn bè vào Minecraft Java 26.4.</p>
+    <p>Điện thoại chạy máy chủ ngay trong trình duyệt. Giữ tab ở phía trước và màn hình sáng. Khóa máy hoặc đổi ứng dụng có thể làm gián đoạn kết nối.</p>
+    <p>Dừng máy chủ trước khi đóng trang. Tải bản sao lưu nếu đổi thiết bị, tên miền hoặc xóa dữ liệu trình duyệt.</p>
+    <button data-close class="primary">Đã hiểu</button>
+  </dialog>
+  <div id="toast" role="status" hidden></div>
 </body>
 </html>

@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import test from 'node:test';
 import tls from 'node:tls';
 import { WebSocket, createWebSocketStream } from 'ws';
+import { handshakeHost } from './routing.js';
 import { createRelay, mojangTarget } from './relay.js';
 
 test('the API forwards only known Minecraft endpoints', () => {
@@ -36,15 +37,14 @@ async function frame(stream, kind) {
   return data.subarray(1);
 }
 
-test('control session, one-use player streams and reconnect', { timeout: 10000 }, async (t) => {
+async function fixture(t, options = { address: 'play.example.org:25565' }) {
   const dir = mkdtempSync(join(tmpdir(), 'relay-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   execFileSync('openssl', ['req', '-x509', '-nodes', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:P-256',
     '-subj', '/CN=localhost', '-keyout', 'key', '-out', 'cert'], { cwd: dir, stdio: 'ignore' });
   const cert = readFileSync(join(dir, 'cert'));
   const origin = 'https://admin.example.org';
-  const address = 'play.example.org:25565';
-  const { gateway, minecraft } = createRelay({ cert, key: readFileSync(join(dir, 'key')), origin, address });
+  const { gateway, minecraft } = createRelay({ cert, key: readFileSync(join(dir, 'key')), origin, ...options });
   for (const listener of [gateway, minecraft]) {
     listener.listen(0, '127.0.0.1');
     t.after(() => listener.close());
@@ -53,16 +53,15 @@ test('control session, one-use player streams and reconnect', { timeout: 10000 }
   const url = `ws://127.0.0.1:${gateway.address().port}/relay/ws`;
   const wrong = new WebSocket(url, { origin: 'https://other.example.org' });
   await once(wrong, 'error');
-  async function open() {
-    const ws = new WebSocket(url, { origin });
+  async function open(user) {
+    const ws = new WebSocket(url, { origin, headers: user ? { 'X-Acloud-User': user } : {} });
     t.after(() => ws.terminate());
     await once(ws, 'open');
     return createWebSocketStream(ws);
   }
 
-  const { publicKey, privateKey } = generateKeyPairSync('ed25519');
-  async function login() {
-    const socket = tls.connect({ socket: await open(), ca: cert, servername: 'localhost', ALPNProtocols: ['soulshale-relay/1'] });
+  async function login(user, { publicKey, privateKey } = generateKeyPairSync('ed25519'), refused = false) {
+    const socket = tls.connect({ socket: await open(user), ca: cert, servername: 'localhost', ALPNProtocols: ['soulshale-relay/1'] });
     await once(socket, 'secureConnect');
     const raw = publicKey.export({ type: 'spki', format: 'der' }).subarray(-32);
     socket.write(Buffer.concat([Buffer.from([0, 37, 1, 0, 2]), raw, Buffer.alloc(2)]));
@@ -70,12 +69,26 @@ test('control session, one-use player streams and reconnect', { timeout: 10000 }
     const proof = Buffer.concat([Buffer.from('soulshale-relay auth v1\0'), nonce,
       socket.exportKeyingMaterial(32, 'EXPORTER-soulshale-relay-auth')]);
     socket.write(Buffer.concat([Buffer.from([0, 65, 2]), sign(null, proof, privateKey)]));
-    assert.ok((await frame(socket, 0x82)).includes(address));
+    if (refused) {
+      const reason = await frame(socket, 0x83);
+      assert.equal(reason[0], 6);
+      socket.destroy();
+      return;
+    }
+    const joined = await frame(socket, 0x82);
+    const start = joined[0] + 2;
+    const address = joined.toString('utf8', start, start + joined[start - 1]);
     socket.write(Buffer.from([0, 9, 3, 1, 2, 3, 4, 5, 6, 7, 8]));
     assert.equal((await frame(socket, 0x86)).toString('hex'), '0102030405060708');
-    return socket;
+    return { control: socket, address };
   }
-  const control = await login();
+  return { minecraft, login, open, gateway };
+}
+
+test('control session, one-use player streams and reconnect', { timeout: 10000 }, async (t) => {
+  const { minecraft, open, login } = await fixture(t);
+  const { control, address } = await login();
+  assert.equal(address, 'play.example.org:25565');
   const player = connect(minecraft.address().port, '127.0.0.1');
   t.after(() => player.destroy());
   player.write('hello');
@@ -96,5 +109,79 @@ test('control session, one-use player streams and reconnect', { timeout: 10000 }
   const closed = once(player, 'close');
   control.destroy();
   await closed;
-  (await login()).destroy();
+  (await login()).control.destroy();
+});
+
+function handshake(host, state = 1) {
+  return Buffer.concat([Buffer.from([0, 0xff, 5, host.length]), Buffer.from(host), Buffer.from([99, 221, state])]);
+}
+
+test('Java status, login and transfer handshakes have bounded host fields', () => {
+  for (const state of [1, 2, 3]) {
+    assert.equal(handshakeHost(handshake('PLAY.Example.org.\0FML', state)), 'play.example.org');
+  }
+  assert.equal(handshakeHost(handshake('x.example', 4)), null);
+  assert.equal(handshakeHost(handshake('x.example').subarray(0, -1)), null);
+  assert.equal(handshakeHost(Buffer.alloc(200, 0xff)), null);
+  assert.equal(handshakeHost(handshake('test/example.org')), null);
+});
+
+test('accounts isolate addresses, stream tokens, quotas and shutdown', { timeout: 10000 }, async (t) => {
+  const { login, minecraft, open, gateway } = await fixture(t, {
+    domain: 'play.example.org', port: 25567, maxPlayers: 1, maxServers: 2,
+  });
+  const config = `http://127.0.0.1:${gateway.address().port}/relay/config`;
+  assert.equal((await fetch(config)).status, 403);
+  await assert.rejects(open());
+  const key = generateKeyPairSync('ed25519');
+  const alice = await login('alice', key);
+  await login('alice', undefined, true);
+  const bob = await login('bob', key);
+  await login('charlie', undefined, true);
+  assert.notEqual(alice.address, bob.address);
+  assert.match(alice.address, /^s-[a-f0-9]{20}\.play\.example\.org:25567$/);
+
+  async function player(address) {
+    const socket = connect(minecraft.address().port, '127.0.0.1');
+    t.after(() => socket.destroy());
+    const packet = handshake(address.split(':')[0]);
+    const bytes = Buffer.concat([Buffer.from([packet.length]), packet, Buffer.from([1, 0])]);
+    socket.write(bytes.subarray(0, 3));
+    await once(socket, 'connect');
+    socket.write(bytes.subarray(3));
+    return { socket, bytes };
+  }
+
+  const a = await player(alice.address);
+  const token = await frame(alice.control, 0x84);
+  const greeting = Buffer.concat([Buffer.from('SSRSTRM1'), token]);
+  const wrong = await open('bob');
+  wrong.resume();
+  wrong.write(greeting);
+  await once(wrong, 'end');
+  const stream = await open('alice');
+  stream.write(greeting);
+  await read(stream, 28);
+  assert.deepEqual(await read(stream, a.bytes.length), a.bytes);
+
+  for (const name of [alice.address, 'missing.play.example.org']) {
+    const rejected = await player(name);
+    rejected.socket.resume();
+    await once(rejected.socket, 'close');
+  }
+  const b = await player(bob.address);
+  const second = await open('bob');
+  second.write(Buffer.concat([Buffer.from('SSRSTRM1'), await frame(bob.control, 0x84)]));
+  await read(second, 28);
+  assert.deepEqual(await read(second, b.bytes.length), b.bytes);
+  const closed = once(a.socket, 'close');
+  a.socket.resume();
+  alice.control.destroy();
+  await closed;
+  second.write('still here');
+  assert.equal((await read(b.socket, 10)).toString(), 'still here');
+  const again = await login('alice', key);
+  assert.equal(again.address, alice.address);
+  again.control.destroy();
+  bob.control.destroy();
 });

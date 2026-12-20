@@ -5,7 +5,35 @@
 installed; the world stays in the tab's private storage (OPFS) and can be exported as a ZIP.
 Players join through the [tunnel](tunnel.md), since a page cannot listen on a port.
 For a fixed address on your own host, see the [private web relay](../tools/web-relay/README.md).
-The developer page shows the tunnel status and a **Copy address** button when online.
+The dashboard reports tunnel state, live metrics and player names per server.
+
+## Running on a phone
+
+The same browser runtime works on mobile when cross-origin isolation,
+SharedArrayBuffer, WebAssembly threads, workers with synchronous OPFS handles,
+Web Locks and compression streams are available. Serve the page over HTTPS
+with both headers below. For a static deployment using the public relay, the
+prebuilt web directory includes a _headers file for hosts supporting that format.
+For multiple authenticated users build the site using [the platform helper](../tools/web-relay/PLATFORM.md).
+
+| Browser RAM estimate | Phone budget | Automatic CPU thread cap |
+| --- | ---: | ---: |
+| Unknown or below 4 GiB | 512 MiB | 1 |
+| 4 to below 8 GiB | 1024 MiB | 2 |
+| 8 GiB and up | 1536 MiB | 3 |
+
+Device Memory is approximate. The dashboard records a manual budget per
+account and server on the device. It shows live allocated bytes separately
+from the size of WebAssembly linear memory. The browser, worker stacks and
+cached data use additional memory. New mobile worlds default to 4–6 chunks
+of view distance, 3 of simulation distance and 6 player slots. Importing
+an existing server keeps its own settings.
+
+The dashboard requests a screen wake lock while a mobile session runs if
+the setting is enabled and the browser allows it. The OS can still suspend
+or terminate background tabs. Keep the phone plugged in as needed, monitor
+temperature and download backups before changing browsers or accounts.
+The game protocol remains Minecraft Java Edition.
 
 ## Building and trying it
 
@@ -22,7 +50,7 @@ cargo xtask web --e2e <soulshale-relay binary> # runtime end to end (local relay
 
 The web bundle (`soulshale-<version>-mc<minecraft>-web.tar.gz`, a release file; the nightly keeps
 dev's as the artifact `web-bundle-dev`) holds the module, the runtime (`runtime.js`, `store.js`, `mirror.js`,
-`files-worker.js`, `host.js`, `kernel.js`, `thread.js`, `wasi.js`, `zip.js`, `storage-opfs.js`), the developer page, LICENSE, NOTICE and
+`files-worker.js`, `host.js`, `kernel.js`, `thread.js`, `wasi.js`, `zip.js`, `storage-opfs.js`), the dashboard (including `scene.js`), LICENSE, NOTICE and
 THIRD-PARTY-LICENSES (needs cargo-about), and `manifest.json`: version, Minecraft version, commit,
 the entry points (`entry`, `wasm`, `workers`, `storage`, `page`) and the size and SHA-256 of every
 file. Its `hash` (the first 16 hex digits of the SHA-256 over the file sums) changes with any file;
@@ -46,13 +74,13 @@ Pages use only `runtime.js` (no UI in it); the product page on the website does 
 ```js
 import * as rt from './runtime.js';
 rt.support()                      // { ok, missing, mobile, memory, folder, device }
-rt.defaults({ memoryMiB })        // { memoryMiB, pages, cores, budgetMiB, viewDistance }
+rt.defaults({ memoryMiB, cores }) // { memoryMiB, pages, cores, maxCores, budgetMiB, viewDistance }
 rt.servers.list() / get(id) / create({ name }) / remove(id) / rename(id, name)
 rt.settings.get(id) / set(id, values)          // the web shell's settings mode, stopped only
-rt.storage.estimate() / persist() / persisted()
+rt.storage.estimate() / persist() / persisted() / serverBytes(id)
 rt.zip.exportTo(id, writable, { what: 'world'|'server' }) / exportFile(id, { what }) / importFrom(id, file)
 rt.folder.attach(id, dirHandle) / detach(id) / status(id) / permit(id) / sync(id) / resolve(id, keep, { backup })
-const s = await rt.start(id, { eulaAccepted, memoryMiB, onOutput, onEvent, onExit });
+const s = await rt.start(id, { eulaAccepted, memoryMiB, cores, onOutput, onEvent, onExit });
 s.send(line); s.stop(); s.save(); s.kill();
 ```
 
@@ -70,9 +98,32 @@ Errors are `RuntimeError`s with a `code` (`eula`, `busy`, `another-running`, `ru
   refuses `..` above the preopen, so a run cannot name another server's files.
 - **Locks:** Web Locks `soulshale:server:<id>` (one run, export or import of a server across
   tabs) and `soulshale:running` (one running server per browser).
-- **Memory and cores:** 512, 1024 (default), 1536 or 2048 MiB (`memoryMiB`; anything else is
-  refused with `memory`; the shell gets it in bytes as `SOULSHALE_WEB_MEMORY_LIMIT`); half the cores (1–8, one per 128 MiB at most); `performance.budget.memory` = the
-  maximum less 16 MiB per thread less 128 MiB.
+- **Memory and cores:** the runtime accepts 512, 1024, 1536 and 2048 MiB.
+  Desktop defaults to 1024 MiB, or 512 MiB on devices reporting less than
+  4 GiB. Automatic mode targets half the reported logical cores, at least
+  one and at most eight, with additional caps on compact devices and
+  a ceiling of one thread per 128 MiB in automatic mode. Manual mode
+  offers every integer from one through `navigator.hardwareConcurrency`
+  on 8- and 12-thread devices at every RAM setting. This API reports
+  logical processors available to the browser and may understate the
+  hardware count. If unavailable the runtime uses one thread and the
+  dashboard hides the CPU bar. On high-core-count machines, the selected
+  heap and stack reservations must fit together within the 4 GiB wasm32
+  address space. The dashboard explains this limit when applicable.
+  The CPU bar shows the selected worker budget relative to the reported
+  processors. Rust uses `SOULSHALE_CORES` to size its worker pools. The
+  browser schedules actual CPU time and extra threads for I/O. The page
+  cannot measure CPU utilization. The performance view also shows live
+  tick duration against the 50 ms target for 20 TPS.
+  The live heap budget reserves 32 MiB for fixed data. Stack reservations
+  are additional to the selected budget.
+- **Disk usage:** `rt.storage.serverBytes(id)` sums file lengths in the selected
+  server folder, including its world and settings. During a run it reads file
+  metadata through the kernel without forcing a world save. The result can
+  change during a scan. The origin quota and free space shown alongside it
+  are estimates shared across the site's servers, cache and other data.
+  The storage bar compares estimated site usage to that shared quota.
+  The separate server file size covers only the selected server.
 - **ZIP:** streamed both ways (`zip.js`): data descriptors and ZIP64 (> 4 GiB), region files
   stored, the rest deflated. Export while running behind a save barrier (`save-off`,
   `save-all flush`, copy, `save-on`). Import finds the world by `level.dat` (≤ 2 folders deep:

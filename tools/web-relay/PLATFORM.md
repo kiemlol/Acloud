@@ -1,0 +1,142 @@
+# Acloud multi-user relay
+
+Use this mode for a group of invited users. Each person signs into the HTTPS
+site with their own credentials, starts a Java Edition server in their browser
+and shares its address. Players use the unmodified Minecraft client. One IPv4
+address and one TCP listener serve all worlds.
+
+## Deploy on a dedicated Linux VPS
+
+Install Bash, Node.js 22.1+ with npm, OpenSSL and Caddy 2.8+. Use a dedicated
+service user. Caddy needs permission to bind low ports. The helper starts a
+Caddy instance of its own. If a proxy already owns ports 80/443, use the
+existing proxy instructions below.
+
+| DNS record | Type | Value |
+| --- | --- | --- |
+| panel.example.org | A | VPS IPv4 |
+| *.play.example.org | A | VPS IPv4, DNS only |
+
+Replace the example names throughout. Open inbound TCP 80, 443 and 25565.
+Keep the gateway on loopback and the Caddy admin endpoint private. Do not
+proxy the player names through an HTTP CDN or use a shared SRV target.
+Allow outbound HTTPS for Mojang lookups.
+
+From the repository root, run the following commands. Each account gets
+a separate password. The helper prompts without echoing passwords and
+stores only Caddy password hashes.
+
+```sh
+cd tools/web-relay
+bash platform.sh setup
+bash platform.sh add alice
+bash platform.sh add bob
+bash platform.sh run panel.example.org play.example.org
+```
+
+Setup installs the pinned dependencies, runs relay tests, builds the site
+from the bundled web files and generates the inner TLS certificate on first
+use. The run command stays in the foreground. Keep it running under a process
+supervisor for persistent hosting. Only serve the generated `site/` directory.
+Protect `accounts.caddy`, `key.pem` and `cert.pem` outside the document root.
+Run setup again after updating the bundle.
+
+Once running, add another user from a second terminal in the same directory.
+Reloading Caddy can interrupt active WebSockets. The browser retries
+automatically. Players may need to rejoin.
+
+```sh
+bash platform.sh add carol
+bash platform.sh reload panel.example.org play.example.org
+```
+
+To revoke access, remove the exact account line from `accounts.caddy` and
+reload. Keep at least one account or shut down the service. To reset a
+password, remove the old line and add the same user again before reloading.
+Do not reuse usernames for different people.
+
+## How to use it
+
+Open https://panel.example.org in Chrome or Edge. Sign in and check the
+account and DNS suffix at the top. Choose **Tạo máy chủ**, review the EULA
+and choose **Khởi động** if you agree. Wait for Done and an online address,
+then click **Sao chép**. Players enter the complete address in Minecraft
+Java 26.4. Joining the bare IP cannot identify a world.
+
+The account controls relay access. Worlds live in browser storage and stop
+when the tab closes. The site separates account folders in the UI. Anyone
+with access to the browser profile can access its local data, so use separate
+profiles on shared computers. Back up the full server before switching sites,
+profiles or devices. Keep `tunnel.key` private. Restoring that key with the
+same account and domain preserves the address. Two copies of one key under
+one account cannot claim the same address simultaneously.
+
+## Routing and limits
+
+Caddy authenticates each request and replaces the user header before
+forwarding it to the loopback gateway. The web page gets the account and
+inner TLS fingerprint from the same origin over HTTPS. The relay verifies
+the existing Ed25519 tunnel proof and derives a DNS label from the account
+and public key. No per-server DNS writes or external registry are required.
+The Minecraft handshake selects the active server. Each stream uses a
+single-use token scoped to that account. Disconnecting one server releases
+only its own players and route. Unknown addresses are closed.
+
+Set these environment variables before the run command to override defaults.
+Use the same gateway port for a reload. Restart the relay to change limits.
+
+| Variable | Default | Meaning |
+| --- | ---: | --- |
+| MAX_SERVERS | 32 | Total active servers |
+| SERVERS_PER_USER | 1 | Online servers per account across browser profiles |
+| PLAYERS_PER_SERVER | 64 | Per-server TCP connections, including status queries |
+| TOTAL_PLAYERS | 512 | Connections across all servers |
+| PLAYER_PORT | 25565 | Public Minecraft TCP port |
+| GATEWAY_PORT | 25581 | Loopback HTTP and WebSocket port |
+
+The limits are admission caps. Measure bandwidth and load before increasing
+them. One server can run per browser profile at a time. This is an
+invitation-only deployment with no public signup or distributed protection
+against traffic floods.
+
+## Existing Caddy service
+
+Run setup and add users first. Set `ORIGIN=https://panel.example.org` and
+`PLAYER_DOMAIN=play.example.org` when starting `node server.js` in the relay
+directory. Leave `PUBLIC_HOST` unset. Use [Caddyfile.platform](Caddyfile.platform)
+as a site configuration with an absolute path to the accounts file. Set
+`WEB_HOST` to the web hostname and `WEB_ROOT` to the absolute generated site
+directory in the Caddy service's environment. Give Caddy read access to the
+site and password hashes. Keep the user header replacement, Basic auth,
+COOP/COEP headers and WebSocket support. Bind the gateway to loopback only
+on a trusted machine. The relay host handles Mojang authentication queries.
+
+## Verify
+
+Test with two separate browser profiles and different credentials. Set a
+different MOTD in each world and check each address in the Minecraft server
+list. Stop one and verify the other still answers. Start the first again and
+compare its address. If an address does not resolve, check the wildcard A
+record. If the panel cannot connect, check `/relay/config`, the HTTPS origin,
+the upgrade of `/relay/ws` and the configured limits.
+
+## Fresh Ubuntu VPS
+
+On a dedicated Ubuntu 24.04 x86_64 machine, configure the two DNS records
+above and allow the public ports before installing. From the repository
+root run these commands, replacing the domain and IPv4 address.
+
+```sh
+bash tools/web-relay/install-ubuntu.sh --check
+sudo bash tools/web-relay/install-ubuntu.sh example.org 203.0.113.10
+```
+
+The first command tests a temporary build only. The installer downloads
+pinned Node.js and Caddy archives and verifies their checksums. It asks
+for the first account and password in the terminal. It reserves
+`/opt/acloud-relay` and the `acloud-relay` system user, installs the
+`acloud-relay.service` unit and starts the service. It leaves firewall,
+SSH, and DNS settings to the operator. Use `journalctl -u acloud-relay`
+for logs. Run future account commands as root in
+`/opt/acloud-relay/tools/web-relay` with `/opt/acloud-relay/bin` first in
+PATH. Restart the service to load new users during a maintenance window.
