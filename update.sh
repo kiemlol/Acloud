@@ -2,7 +2,7 @@
 # Update only application files on a VPS created by install-ubuntu.sh.
 set -euo pipefail
 umask 077
-revision=5ba5f6d3241b9ee19cd7064f66e87fba66a8c4e0
+revision=23aff7230df23bd4735650c4e1c007d032be5a13
 root=/opt/acloud-relay
 relay="$root/tools/web-relay"
 node="$root/bin/node"
@@ -32,6 +32,8 @@ done
 "$node" --test
 "$node" site.js
 cmp site/soulshale-web.wasm "$relay/site/soulshale-web.wasm"
+echo '8dd1859ef15218f40b2b39927fa1cb7e00a20a148a8ce3b8360a20ce80f5fcc3  site/acloud-web.wasm' | sha256sum -c -
+echo 'de3b2be5ab2cd3d9d19ec0d299540dec8ddfb4b480a81d27b263d57cf16818d2  site/welcome.wasm' | sha256sum -c -
 cp -p "$relay"/{accounts.caddy,key.pem,cert.pem} .
 "$node" --input-type=module -e 'import {openAccounts} from "./accounts.js"; openAccounts(":memory:", "accounts.caddy").close()'
 host=$(sed -n 's/^WEB_HOST=//p' "$root/relay.env")
