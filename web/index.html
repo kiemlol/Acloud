@@ -20,6 +20,7 @@
       <button data-page="performance" data-icon="pulse">Hiệu suất</button>
       <div class="group">Quản lý</div>
       <button data-page="config" data-icon="sliders" id="settings">Cấu hình</button>
+      <button data-page="plugins" data-icon="plug">Plugin</button>
       <button data-page="files" data-icon="folder">Tệp</button>
       <button data-page="backups" data-icon="archive">Sao lưu</button>
     </nav>
@@ -43,7 +44,7 @@
           <div class="hero-copy">
             <div id="status" role="status">Đã dừng</div>
             <div class="name"><h2 id="title"></h2><button id="rename" class="icon" data-icon="edit" aria-label="Đổi tên"></button></div>
-            <div class="version"><i class="block"></i>Minecraft Java <span>26.4</span><span id="resource-summary"></span></div>
+            <div class="version"><i class="block"></i>Minecraft Java <span id="game-version">26.4</span><span id="resource-summary"></span></div>
             <div class="actions">
               <button class="primary" id="start" data-icon="play">Khởi động</button>
               <button class="danger" id="stop" data-icon="stop" hidden>Dừng</button>
@@ -125,6 +126,18 @@
         </form>
         <hr><button class="danger" id="remove" data-icon="trash">Xóa máy chủ</button>
       </article>
+      <article class="card panel" data-view="plugins" hidden>
+        <h3 data-icon="plug">Plugin của máy chủ</h3>
+        <p class="muted">Chọn tệp Acloud WASM v1 (tối đa 1 MiB) hoặc dùng thử Welcome với lệnh <code>/ac hello</code>. Chưa hỗ trợ tệp .jar của Paper và Spigot.</p>
+        <div class="actions">
+          <button id="plugin-upload" class="primary" data-icon="upload">Cài từ tệp</button>
+          <input type="file" id="plugin-file" accept=".wasm,application/wasm" hidden>
+          <button id="plugin-demo" data-icon="plus">Cài Welcome</button>
+        </div>
+        <p id="plugin-hint" class="muted"></p>
+        <div id="plugin-list"></div>
+        <p class="muted">Plugin chạy trên thiết bị này và dùng thêm RAM ngoài mức của máy chủ. Mỗi plugin có giới hạn bộ nhớ WASM và thời gian xử lý riêng.</p>
+      </article>
       <article class="card file-browser" data-view="files" hidden>
         <div class="file-tools">
           <div class="file-path" id="file-path" role="group" aria-label="Đường dẫn"></div>
@@ -150,6 +163,19 @@
       <p class="foot" id="hint" data-icon="info">Giữ tab này mở trong khi chơi. Thế giới được lưu trên thiết bị của bạn.</p>
     </section>
   </main>
+  <dialog id="plugin-editor" aria-labelledby="plugin-name">
+    <h3 id="plugin-name"></h3>
+    <p id="plugin-detail" class="muted"></p>
+    <label class="check" id="plugin-upgrade-note" hidden><input type="checkbox" id="plugin-upgrade"><span>Tôi đồng ý chuyển máy chủ này từ 26.4 sang 26.4.1. Hãy sao lưu trước khi cài. Gỡ plugin sẽ không hạ phiên bản.</span></label>
+    <strong>Quyền bạn cho phép</strong>
+    <div id="plugin-permissions"></div>
+    <div class="form-grid">
+      <label>RAM tối đa<select id="plugin-ram"></select></label>
+      <label>Thời gian xử lý<select id="plugin-cpu"></select></label>
+    </div>
+    <p class="muted">Nếu vượt thời gian xử lý, plugin sẽ bị dừng trong phiên này. Chỉ cài tệp bạn tin tưởng.</p>
+    <div class="actions"><button data-close>Hủy</button><button id="plugin-save" class="primary" data-icon="save">Lưu</button></div>
+  </dialog>
   <dialog id="file-view" aria-labelledby="file-name">
     <h3><span id="file-name"></span><button class="icon" aria-label="Đóng" data-close>✕</button></h3>
     <div class="muted" id="file-meta"></div>
@@ -194,7 +220,7 @@
   </dialog>
   <dialog id="guide">
     <h3>Chạy máy chủ trên thiết bị của bạn</h3>
-    <p>Chọn máy chủ, nhấn Khởi động và đợi máy chủ sẵn sàng. Sao chép địa chỉ để mời bạn bè vào Minecraft Java 26.4.</p>
+    <p>Chọn máy chủ, nhấn Khởi động và đợi máy chủ sẵn sàng. Sao chép địa chỉ để mời bạn bè vào Minecraft Java theo phiên bản trên trang Tổng quan.</p>
     <p>Điện thoại chạy máy chủ ngay trong trình duyệt. Giữ tab ở phía trước và màn hình sáng. Khóa máy hoặc đổi ứng dụng có thể làm gián đoạn kết nối.</p>
     <p>Dừng máy chủ trước khi đóng trang. Tải bản sao lưu nếu đổi thiết bị, tên miền hoặc xóa dữ liệu trình duyệt.</p>
     <button data-close class="primary">Đã hiểu</button>

@@ -1,5 +1,6 @@
 // Acloud dashboard. Server files stay in the runtime's account-specific OPFS
 // directory. Only UI preferences are kept in localStorage.
+import { pluginPanel } from './plugin-panel.js';
 import { fileBrowser } from './file-view.js';
 import * as rt from './runtime.js';
 import { landscape } from './scene.js';
@@ -7,6 +8,7 @@ import { landscape } from './scene.js';
 const $ = id => document.getElementById(id);
 const all = selector => [...document.querySelectorAll(selector)];
 const icons = {
+  plug:'M8 3v6m8-6v6M5 9h14v3a7 7 0 0 1-14 0zM12 19v3',
   search:'M19 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0m-2 6 5 5',
   document:'M14 2H5v20h14V7zM14 2v6h5M9 12h6M9 16h6',
   grid:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
@@ -50,6 +52,7 @@ let restarting = false;
 let stats = [];
 let nextConfig = 0;
 const selected = () => $('server').value;
+const pluginUI = pluginPanel({selected, work, toast, failure, refreshServer:refresh, legacy:() => !current?.pluginRuntime});
 const resources = () => rt.defaults({
   memoryMiB: Number($('memory').value) || undefined,
   cores: Number($('cores').value) || undefined,
@@ -99,6 +102,7 @@ function controls() {
   const has = Boolean(selected());
   const idle = phase === 'idle' && !busy;
   const canEdit = has && idle && !current?.running;
+  pluginUI.controls(canEdit);
   const live = phase === 'running' && session?.running;
   $('server').disabled = !idle || !has;
   $('measure').disabled = !has || busy || measuring;
@@ -150,6 +154,7 @@ function show(view) {
   $('console').scrollTop = $('console').scrollHeight;
   window.scrollTo(0, 0);
   if (page === 'config') { updateResources(); loadingConfig = loadConfig(); }
+  if (page === 'plugins') pluginUI.refresh();
   if (page === 'files') filePanel.show(selected());
   if (page === 'backups') folderInfo().catch(failure);
 }
@@ -313,12 +318,14 @@ async function refresh(id = selected()) {
   current = list.find(s=>s.id === id) ?? list[0];
   if (current) $('server').value = current.id;
   else $('server').add(new Option('Chưa có máy chủ',''));
+  text('game-version', current?.pluginRuntime ? '26.4.1' : '26.4');
   text('title', current?.name ?? 'Tạo máy chủ đầu tiên');
   $('title').title = current?.name ?? '';
   pref('selected', selected());
   controls();
 }
 async function switchServer(id) {
+  pluginUI.reset();
   if (page === 'files') filePanel.hide();
   await refresh(id);
   const memory = Number(pref('memory:'+selected()));
@@ -335,6 +342,7 @@ async function switchServer(id) {
   text('warning', '');
   $('warning').hidden = true;
   if (page === 'config') loadingConfig = loadConfig();
+  if (page === 'plugins') pluginUI.refresh();
   if (page === 'files') filePanel.show(selected());
   if (page === 'backups') await folderInfo();
 }
@@ -407,6 +415,7 @@ function captcha(url) {
 }
 function onEvent(e) {
   switch (e.event) {
+    case 'plugin-status': pluginUI.status(e); break;
     case 'starting': status(`Đang khởi động · ${e.percent}%`, 'busy'); break;
     case 'ready':
       if (phase === 'stopping') return;
@@ -459,6 +468,8 @@ async function start() {
   if (!selected() || phase !== 'idle') return;
   const id = selected();
   const { memoryMiB, cores } = resources();
+  pluginUI.reset();
+  if (page === 'plugins') pluginUI.refresh();
   phase = 'starting';
   status('Đang chuẩn bị…', 'busy');
   controls();
@@ -661,6 +672,7 @@ function bind() {
         const before = selected();
         refresh().then(() => {
           if (before !== selected()) return switchServer(selected());
+          if (page === 'plugins') pluginUI.refresh();
         }).catch(failure);
       }
     }

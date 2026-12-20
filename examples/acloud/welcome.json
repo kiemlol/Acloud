@@ -1,0 +1,4 @@
+{
+  "abi": 1, "id": "welcome", "name": "Welcome", "version": "1.0.0",
+  "commands": ["hello"], "permissions": ["commands", "players", "broadcast"]
+}

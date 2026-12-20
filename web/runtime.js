@@ -24,6 +24,8 @@
 // Runs hold Web Locks: `soulshale:server:<id>` (one run, export or import per server across the
 // browser's tabs) and `soulshale:running` (one running server per browser, for the memory).
 
+import { pluginHost, inspectPlugin } from './plugin-host.js';
+import { checkOptions, fingerprint, maxBytes, maxPlugins } from './plugin-api.js';
 import { loadModule, startServer } from './host.js';
 import * as mirror from './mirror.js';
 import * as store from './store.js';
@@ -67,7 +69,9 @@ let endpoints = { ...PRODUCTION };
 let developerEnv = {};
 let privateRelay = null;
 let wasmUrl = new URL('./soulshale-web.wasm', import.meta.url).href;
+const pluginUrl = new URL('./acloud-web.wasm', import.meta.url).href;
 let compiled = null;
+let compiledUrl;
 const storageModule = new URL('./storage-opfs.js', import.meta.url).href;
 const sessions = new Map();
 
@@ -123,9 +127,14 @@ export function configure({ gateway, apiRelay, captcha, env } = {}) {
   if (env) developerEnv = { ...env };
 }
 
-function module() {
-  compiled ??= loadModule(wasmUrl).catch((error) => {
+function module(value) {
+  const url = value.pluginRuntime ? pluginUrl : wasmUrl;
+  if (url !== compiledUrl) {
+    compiledUrl = url;
     compiled = null;
+  }
+  compiled ??= loadModule(url).catch((error) => {
+    if (compiledUrl === url) compiled = null;
     throw error;
   });
   return compiled;
@@ -426,11 +435,88 @@ const view = (value, locks) => ({
   name: value.name,
   created: value.created,
   lastStart: value.lastStart ?? null,
+  pluginRuntime: Boolean(value.pluginRuntime),
   lastExport: value.lastExport ?? null,
   folder: value.mirror ? { name: value.mirror.name } : null,
   running: locks.has(serverLock(value.id)),
   here: sessions.has(value.id),
 });
+
+// Grants live outside the exported server tree. Imported files cannot grant
+// themselves permissions. Only the exact reviewed binary is eligible to run.
+const pluginBudget = 128;
+function pluginPath(value, id) {
+  if (!/^[a-z][a-z0-9_-]{1,31}$/.test(id)) throw Error('Mã plugin không hợp lệ.');
+  return folderPath(value) + '/plugins/' + id + '.wasm';
+}
+async function readPlugin(value, id) {
+  const path = pluginPath(value, id);
+  const source = store.handleSource(await store.opfsRoot());
+  const stat = await source.stat(path);
+  if (!stat) return null;
+  if (stat.type !== 'file' || stat.size > maxBytes) throw Error('Tệp plugin không hợp lệ.');
+  return new Uint8Array(await new Response(await source.stream(path)).arrayBuffer());
+}
+function configurePlugin(items, record, { ram, cpu, grants, enabled }) {
+  checkOptions(record, { ram, cpu, grants });
+  if (ram < record.minimum) throw Error('Không đủ RAM cho plugin.');
+  Object.assign(record, { ram, cpu, grants, enabled:!!enabled });
+  const active = items.filter(item => item.enabled);
+  if (active.reduce((used, item) => used + item.ram, 0) > pluginBudget) {
+    throw Error('Tổng giới hạn RAM của các plugin đang bật vượt 128 MiB.');
+  }
+  const names = active.flatMap(item => item.grants.includes('commands') ? item.commands : []);
+  const conflict = names.find((name, i) => names.indexOf(name) !== i);
+  if (conflict) throw Error('Lệnh /ac ' + conflict + ' đã được sử dụng.');
+}
+export const plugins = {
+  async list(id) { return (await meta(id)).webPlugins ?? []; },
+  inspect:inspectPlugin,
+  install(id, bytes, options) {
+    const copy = bytes.slice();
+    return exclusive(id, async () => {
+      const { manifest, minimum, hash } = await inspectPlugin(copy);
+      const value = await meta(id);
+      const items = value.webPlugins ??= [];
+      if (items.length >= maxPlugins) throw Error('Mỗi máy chủ được cài tối đa 8 plugin.');
+      if (items.some(p => p.id === manifest.id)) throw Error('Plugin này đã được cài.');
+      const record = { ...manifest, minimum, hash };
+      // Never downgrade a world after its first plugin is removed.
+      if (!value.pluginRuntime && !options.upgrade) throw Error('Cần xác nhận chuyển máy chủ sang 26.4.1.');
+      value.pluginRuntime = true;
+      items.push(record);
+      configurePlugin(items, record, options);
+      const path = pluginPath(value, record.id);
+      const old = await readPlugin(value, record.id);
+      if (old && await fingerprint(old) !== hash) throw Error('Đã có tệp khác tại plugins/' + record.id + '.wasm.');
+      if (!old) await store.writeBytes(path, copy);
+      if (value.mirror) value.mirror.dirty = true;
+      try { await writeMeta(value); }
+      catch (error) {
+        if (!old) await store.remove(path).catch(() => {});
+        throw error;
+      }
+    });
+  },
+  configure(id, key, options) {
+    return exclusive(id, () => updateMeta(id, value => {
+      const record = value.webPlugins?.find(p => p.id === key);
+      if (!record || record.hash !== options.hash) throw Error('Danh sách plugin đã thay đổi.');
+      configurePlugin(value.webPlugins, record, options);
+    }));
+  },
+  remove(id, key, hash) {
+    return exclusive(id, async () => {
+      const value = await meta(id);
+      if (!value.webPlugins?.some(p => p.id === key && p.hash === hash)) throw Error('Danh sách plugin đã thay đổi.');
+      value.webPlugins = value.webPlugins.filter(p => p.id !== key);
+      if (value.mirror) value.mirror.dirty = true;
+      await writeMeta(value);
+      const old = await readPlugin(value, key).catch(() => null);
+      if (old && await fingerprint(old) === hash) await store.remove(pluginPath(value, key));
+    });
+  },
+};
 
 export const servers = {
   // [{ id, name, created, lastStart, lastExport, folder: { name } | null, running, here }],
@@ -555,7 +641,7 @@ function runOptions(value, { resources, env = {}, relay }) {
 
 // Runs the web shell once with `args` (no server) and returns its standard output.
 async function runShell(value, args) {
-  const { module: compiledModule, limits } = await module();
+  const { module: compiledModule, limits } = await module(value);
   let out = '';
   let err = '';
   const resources = defaults();
@@ -611,7 +697,6 @@ export const settings = {
 export async function start(id, { eulaAccepted = false, memoryMiB, cores, tunnelTicket, relay, onOutput = () => {}, onEvent = () => {}, onExit = () => {} } = {}) {
   const resources = defaults({ memoryMiB, cores });
   if (sessions.has(id)) throw new RuntimeError('running', 'The server is already running.');
-  const value = await meta(id);
   const running = await hold('soulshale:running');
   if (!running) throw new RuntimeError('another-running', 'Another server is running in this browser: stop it first.');
   const own = await hold(serverLock(id));
@@ -625,11 +710,11 @@ export async function start(id, { eulaAccepted = false, memoryMiB, cores, tunnel
   };
   let current;
   try {
-    current = await folderBeforeStart(value, onEvent);
+    current = await folderBeforeStart(await meta(id), onEvent);
     await acceptEula(current, eulaAccepted);
     await store.remove(`${TMP}/${id}`);
     const [{ module: compiledModule, limits }, selectedRelay] = await Promise.all([
-      module(), relay === undefined ? discoverRelay() : relay,
+      module(current), relay === undefined ? discoverRelay() : relay,
     ]);
     onEvent({ event: 'storage', ...(await storage.estimate()) });
     const session = await launch(current, { resources, tunnelTicket, relay: selectedRelay, compiledModule, limits, onOutput, onEvent, onExit, releaseAll });
@@ -758,10 +843,18 @@ async function launch(value, { resources, tunnelTicket, relay, compiledModule, l
     }
   };
   const hidden = () => document.visibilityState === 'hidden' && syncMirror();
+  const host = await pluginHost(value.webPlugins ?? [], key => readPlugin(value, key), {
+    budget:pluginBudget,
+    send:line => session.send(line),
+    log:(key, text) => onOutput('[Plugin ' + key + '] ' + text + '\n'),
+    status:detail => onEvent({event:'plugin-status', ...detail}),
+  });
+  const env = { ACLOUD_PLUGIN_COMMANDS:host.commands.join(',') };
+  if (tunnelTicket) env.SOULSHALE_TUNNEL_TICKET = tunnelTicket;
   server = await startServer({
     module: compiledModule,
     limits,
-    ...runOptions(value, { resources, env: tunnelTicket ? { SOULSHALE_TUNNEL_TICKET: tunnelTicket } : {}, relay }),
+    ...runOptions(value, { resources, env, relay }),
     onOutput: (text, stream) => {
       notify('output', text);
       onOutput(text, stream);
@@ -771,10 +864,12 @@ async function launch(value, { resources, tunnelTicket, relay, compiledModule, l
         completions.get(event.id)?.({ start: event.start, matches: event.matches ?? [] });
         return;
       }
+      host.event(event);
       notify('event', event);
       onEvent(event);
     },
     onExit: async (code, error) => {
+      host.close();
       session.running = false;
       sessions.delete(id);
       for (const timer of timers) clearInterval(timer);
@@ -788,7 +883,7 @@ async function launch(value, { resources, tunnelTicket, relay, compiledModule, l
         onExit(code, error);
       }
     },
-  });
+  }).catch(error => { host.close(); throw error; });
   sessions.set(id, session);
   internals.set(session, server);
   await updateMeta(id, (v) => {

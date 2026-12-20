@@ -301,3 +301,16 @@ dialog::backdrop,#shade { background:#06070ccc }
   #file-view { padding:15px }
   #file-text { padding:11px; font-size:12px }
 }
+
+.plugin-row { border-top:1px solid var(--border); padding:19px 0; display:grid; gap:8px; overflow-wrap:anywhere }
+.plugin-row h3 { flex-wrap:wrap }
+.plugin-row code,[data-view=plugins] code { color:#c7b8ff }
+.plugin-row .actions { margin:6px 0 0 }
+.plugin-state { margin-left:auto; color:#c6badf; background:#2a263a; padding:4px 10px; border-radius:20px; font-size:12px }
+.plugin-state[data-state=running] { color:#68e7c5; background:#173833 }
+.plugin-state[data-state=error],.plugin-error { color:#ff9aaa }
+.plugin-error:empty { display:none }
+#plugin-editor { overflow-wrap:anywhere }
+#plugin-permissions { display:grid; gap:12px; margin:14px 0 22px }
+#plugin-permissions input { flex:none }
+#plugin-upgrade-note { color:#ffd68d; padding:12px; background:#332c22; border-radius:9px; margin-bottom:16px }

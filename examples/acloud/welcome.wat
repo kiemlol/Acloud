@@ -1,0 +1,18 @@
+(module
+  (import "acloud" "memory" (memory 1))
+  (import "acloud" "read" (func $read (param i32 i32) (result i32)))
+  (import "acloud" "log" (func $log (param i32 i32) (result i32)))
+  (import "acloud" "reply" (func $reply (param i32 i32) (result i32)))
+  (import "acloud" "broadcast" (func $broadcast (param i32 i32) (result i32)))
+  (data (i32.const 0) "Welcome 1.0.0")
+  (data (i32.const 32) "Xin chào! Welcome")
+  (data (i32.const 96) "Chào mừng ")
+  (func (export "on_event") (param $kind i32) (param $size i32)
+    (if (i32.eq (local.get $kind) (i32.const 1))
+      (then (drop (call $log (i32.const 0) (i32.const 13)))))
+    (if (i32.eq (local.get $kind) (i32.const 2))
+      (then (drop (call $reply (i32.const 32) (i32.const 18)))))
+    (if (i32.eq (local.get $kind) (i32.const 3))
+      (then
+        (if (i32.eq (call $read (i32.const 109) (i32.const 64)) (local.get $size))
+          (then (drop (call $broadcast (i32.const 96) (i32.add (i32.const 13) (local.get $size))))))))))

@@ -16,7 +16,7 @@
 		}
 	}
 	handle {
-		@dashboard path / /index.html /soulshale-web.wasm
+		@dashboard path / /index.html /soulshale-web.wasm /acloud-web.wasm
 		forward_auth @dashboard 127.0.0.1:{$GATEWAY_PORT:25581} {
 			uri /auth/check
 		}

@@ -41,6 +41,7 @@ export const probe = () => call('probe');
 export const mkdirs = (path) => call('mkdirs', path);
 export const remove = (path) => call('remove', path);
 export const move = (from, to) => call('move', from, to);
+export const writeBytes = (path, bytes) => call('writeFile', path, bytes);
 export const writeText = (path, text) => call('writeFile', path, new TextEncoder().encode(text));
 
 // A stream that writes the OPFS file `path` from its start.

@@ -22,6 +22,14 @@ the size of this server’s files and the site's shared storage usage. Keep the 
 suspend the server even when Screen Wake Lock is available. See
 [browser support and memory defaults](docs/browser.md#running-on-a-phone).
 
+## Browser plugins
+
+[Build and install Acloud WASM plugins](examples/acloud/README.md). The
+dashboard keeps 26.4 until the owner explicitly selects 26.4.1 by installing
+a plugin on that server. Back up the world first. The second module,
+`web/acloud-web.wasm`, is built from this branch with the WASI SDK and
+`cargo build --locked --profile web --target wasm32-wasip1-threads -p soulshale-web`.
+
 ## Host multiple users
 
 [Deploy Acloud on a VPS](tools/web-relay/PLATFORM.md) to run many browser servers
