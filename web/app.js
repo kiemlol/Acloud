@@ -290,6 +290,11 @@ function tunnel(state, address, message) {
   text('relay-state', ready ? '' : labels[state] ?? 'Có sau khi khởi động');
   if (message) print(message, true);
   $('copy-address').disabled = !ready;
+  $('crossplay-address').hidden = !(ready && current?.crossplay);
+  if (ready && current?.crossplay) {
+    const host = address.split(':')[0];
+    text('crossplay-address','Bedrock · ' + host + ' · Cổng 19132  /  Java đa phiên bản · ' + host + ':25566');
+  }
 }
 function resetStats() {
   stats = [];
@@ -793,7 +798,7 @@ async function init() {
     if (!response.ok) throw new Error('Không thể tải tài khoản. Hãy đăng nhập lại.');
     const config = await response.json();
     if (!config.user || !config.fingerprint) throw new Error('Thiếu cấu hình relay.');
-    rt.init({ relayFingerprint:config.fingerprint, account:config.user });
+    rt.init({ relayFingerprint:config.fingerprint, account:config.user, crossplay:config.crossplay });
     account = config.user;
     playerDomain = config.domain;
     manageAccount((await import('./access.js')).request);

@@ -1,3 +1,4 @@
+import { catalog } from './builtins.js';
 import { plugins } from './runtime.js';
 import { maxBytes, maxPlugins, permissions, cpuOptions, ramOptions } from './plugin-api.js';
 
@@ -14,7 +15,11 @@ export function pluginPanel({ selected, work, toast, failure, refreshServer, leg
   const rows = new Map();
   let editable = false, items = [], version = 0;
   const commands = p => p.commands.map(c => '/ac ' + c).join(' · ');
+  let featureId, saved = [];
   function controls(canEdit) {
+    const allowed = canEdit && featureId === selected();
+    for (const el of $('catalog').querySelectorAll('input')) el.disabled = !allowed || el.dataset.unavailable === 'true';
+    $('apply').disabled = !allowed;
     editable = canEdit;
     $('upload').disabled = $('demo').disabled = !editable || items.length >= maxPlugins;
     $('demo').hidden = items.some(p => p.id === 'welcome');
@@ -72,13 +77,53 @@ export function pluginPanel({ selected, work, toast, failure, refreshServer, leg
     update(live.get(p.id));
     return card;
   }
+  function builtins(id, config) {
+    saved = config.enabled;
+    featureId = id;
+    $('catalog').replaceChildren(...catalog.map(p => {
+      const card = node('section','','feature');
+      const label = node('label',p.name,'check');
+      const input = node('input','');
+      input.type = 'checkbox';
+      input.value = p.id;
+      input.checked = saved.includes(p.id);
+      const missing = p.id === 'crossplay' && !config.crossplay;
+      if (missing && !input.checked) input.dataset.unavailable = 'true';
+      input.onchange = () => {
+        if (p.id === 'shop' && input.checked) $('catalog').querySelector('[value=economy]').checked = true;
+        if (p.id === 'economy' && !input.checked) $('catalog').querySelector('[value=shop]').checked = false;
+        $('note').textContent = 'Nhấn Lưu lựa chọn để áp dụng khi khởi động.';
+      };
+      label.append(input);
+      card.append(label,node('div',missing ? 'Relay chưa bật cổng chơi chung.' : p.info,'muted'));
+      if (p.commands.length) card.append(node('code',commands(p)));
+      return card;
+    }));
+    $('note').textContent = 'Đã bật ' + saved.length + ' mục. Dừng máy chủ trước khi thay đổi.';
+  }
+  $('apply').onclick = () => {
+    const id = selected();
+    if (!editable || featureId !== id) return;
+    const features = [...$('catalog').querySelectorAll(':checked')].map(el=>el.value);
+    const upgrade = legacy() && features.length > 0;
+    if (upgrade && !confirm('Chuyển máy chủ sang 26.4.1 để bật plugin? Hãy sao lưu trước. Tắt plugin sẽ không hạ phiên bản.')) return;
+    if (!upgrade && legacy()) return;
+    work(async()=>{
+      await plugins.setFeatures(id,features,upgrade);
+      await refreshServer(id);
+      await refresh();
+      toast('Đã lưu. Khởi động máy chủ để dùng plugin.');
+    });
+  };
   async function refresh() {
     const id = selected(), ticket = ++version;
     try {
-      const result = id ? await plugins.list(id) : [];
+      const [result, features] = id ? await Promise.all([plugins.list(id),plugins.features(id)]) :
+        [[],{enabled:[],crossplay:false}];
       if (id !== selected() || ticket !== version) return;
       rows.clear();
       items = result;
+      builtins(id,features);
       $('list').replaceChildren(...items.map(render));
       controls(editable);
     } catch (e) { failure(e); }
@@ -151,6 +196,8 @@ export function pluginPanel({ selected, work, toast, failure, refreshServer, leg
     live.clear();
     rows.clear();
     items = [];
+    featureId = undefined;
+    $('catalog').replaceChildren();
     $('list').replaceChildren();
     controls(false);
   } };

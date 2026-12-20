@@ -291,6 +291,9 @@ pub fn execute(
             if line.len() > 512 {
                 return Err(CommandError::new("command.failed", vec![]));
             }
+            if let Some(result) = super::acloud::handle(source, env, line) {
+                return Ok(result);
+            }
             let event = serde_json::json!({
                 "event": "plugin-command",
                 "line": line,

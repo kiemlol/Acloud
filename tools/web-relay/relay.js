@@ -1,6 +1,6 @@
 // The gateway authenticates browser users. Players only see the Minecraft port.
 // A relay without a domain preserves the original single-server operation.
-import { createHash, createPublicKey, randomBytes, verify, X509Certificate } from 'node:crypto';
+import { createHmac, createHash, createPublicKey, randomBytes, verify, X509Certificate } from 'node:crypto';
 import { createServer as httpServer } from 'node:http';
 import { createServer as tcpServer } from 'node:net';
 import { createServer as tlsServer } from 'node:tls';
@@ -158,7 +158,7 @@ function bindStream(stream, account) {
   stream.on('readable', identify);
 }
 
-export function createRelay({ key, cert, origin, address, domain, nameFile, auth, port = 25565,
+export function createRelay({ key, cert, origin, address, domain, nameFile, auth, crossplaySecret, port = 25565,
   maxServers = 32, perUser = 1, maxPlayers = 64, totalPlayers = 512 }) {
   if (domain) {
     if (!auth) throw Error('Missing account service');
@@ -173,12 +173,21 @@ export function createRelay({ key, cert, origin, address, domain, nameFile, auth
   const fingerprint = new X509Certificate(cert).fingerprint256.replaceAll(':', '').toLowerCase();
   const accounts = new Map();
   const routes = new Map();
+  if (crossplaySecret !== undefined && (!domain || !/^[a-f0-9]{64}$/.test(crossplaySecret))) {
+    throw Error('Invalid crossplay configuration');
+  }
+  const tokenFor = user => crossplaySecret ?
+    createHmac('sha256', crossplaySecret).update('acloud/forward/' + user).digest('hex') : undefined;
+  const bridge = crossplaySecret && {
+    secret: crossplaySecret,
+    token: host => routes.get(host)?.account.token,
+  };
   const reserve = domain && reservations(nameFile, domain);
   let online = 0;
   let active = 0;
 
   function newAccount(user) {
-    const account = { pending: new Map(), connections: 0, running: 0 };
+    const account = { token: tokenFor(user), pending: new Map(), connections: 0, running: 0 };
     account.tls = tlsServer({ key, cert, minVersion: 'TLSv1.3', handshakeTimeout: 10000, ALPNProtocols: [ALPN] }, (socket) => {
       control(socket, (publicKey, requested) => {
         const id = domain ? labelFor(user, publicKey) : 'private';
@@ -223,7 +232,7 @@ export function createRelay({ key, cert, origin, address, domain, nameFile, auth
     return account;
   }
 
-  const minecraft = tcpServer({ pauseOnConnect: true }, (player) => {
+  function accept(player, forwarding) {
     player.on('error', () => player.destroy());
     function route(host) {
       const server = routes.get(host);
@@ -243,9 +252,12 @@ export function createRelay({ key, cert, origin, address, domain, nameFile, auth
       player.setTimeout(10000, () => player.destroy());
       if (!socket.write(frame(0x84, token))) player.destroy();
     }
-    if (domain) routeHandshake(player, route);
+    if (domain) routeHandshake(player, route, forwarding);
     else route(address);
-  });
+  }
+  const minecraft = tcpServer({ pauseOnConnect: true }, player => accept(player));
+  const crossplay = bridge ? tcpServer({ pauseOnConnect: true }, player => accept(player, bridge)) : null;
+  if (crossplay) crossplay.maxConnections = totalPlayers + 128;
   minecraft.maxConnections = totalPlayers + 128;
 
   const gateway = httpServer({ requestTimeout: 15000 }, (req, res) => {
@@ -260,7 +272,7 @@ export function createRelay({ key, cert, origin, address, domain, nameFile, auth
     if (!user) return res.writeHead(401, { 'Cache-Control': 'no-store' }).end();
     if (domain && req.method === 'GET' && req.url === '/relay/config') {
       return res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
-        .end(JSON.stringify({ user, domain, fingerprint, perUser }));
+        .end(JSON.stringify({ user, domain, fingerprint, perUser, crossplay:tokenFor(user) }));
     }
     return api(req, res);
   });
@@ -287,5 +299,5 @@ export function createRelay({ key, cert, origin, address, domain, nameFile, auth
       bindStream(stream, account);
     });
   });
-  return { gateway, minecraft };
+  return { gateway, minecraft, crossplay };
 }

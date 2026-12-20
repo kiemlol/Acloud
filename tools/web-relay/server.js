@@ -24,7 +24,9 @@ if (domain) {
   const file = join(process.env.STATE_DIRECTORY || '.', 'accounts.sqlite');
   auth = authentication(openAccounts(file, 'accounts.caddy'), origin);
 }
-const { gateway, minecraft } = createRelay({
+const { CROSSPLAY_SECRET_FILE } = process.env;
+const { gateway, minecraft, crossplay } = createRelay({
+  crossplaySecret: CROSSPLAY_SECRET_FILE ? readFileSync(CROSSPLAY_SECRET_FILE, 'utf8').trim() : undefined,
   key, cert, origin, domain, address, port, auth,
   nameFile: join(process.env.STATE_DIRECTORY || '.', 'server-names.json'),
   maxServers: limit('MAX_SERVERS', 32, 10000),
@@ -32,6 +34,7 @@ const { gateway, minecraft } = createRelay({
   maxPlayers: limit('PLAYERS_PER_SERVER', 64),
   totalPlayers: limit('TOTAL_PLAYERS', 512),
 });
+crossplay?.listen(limit('CROSSPLAY_PORT', 25579), '127.0.0.1');
 gateway.listen(limit('GATEWAY_PORT', 25581), '127.0.0.1');
 minecraft.listen(port, '0.0.0.0');
 console.log('Player address:', address ?? `*.${domain}:${port}`);

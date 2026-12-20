@@ -56,6 +56,7 @@
         <div id="tunnel"><i data-icon="globe"></i><span class="label">Địa chỉ máy chủ</span><strong id="address"></strong><span id="relay-state"></span>
           <button id="copy-address" data-icon="copy" title="Sao chép địa chỉ" aria-label="Sao chép địa chỉ" disabled><span>Sao chép</span></button>
         </div>
+        <div id="crossplay-address" hidden></div>
       </article>
       <div id="captcha" class="notice" hidden><a id="captcha-link" target="_blank" rel="noopener">Mở trang xác minh relay</a> để tiếp tục khởi động.</div>
       <div class="notice" id="warning" hidden></div>
@@ -127,7 +128,12 @@
         <hr><button class="danger" id="remove" data-icon="trash">Xóa máy chủ</button>
       </article>
       <article class="card panel" data-view="plugins" hidden>
-        <h3 data-icon="plug">Plugin của máy chủ</h3>
+        <h3 data-icon="plug">Plugin tích hợp</h3>
+        <p class="muted">Chọn riêng cho từng máy chủ. Các tính năng Acloud dùng chung bộ nhớ của máy chủ. Geyser và ViaVersion chạy trên relay.</p>
+        <div id="plugin-catalog"></div>
+        <div class="actions"><button id="plugin-apply" class="primary" data-icon="save">Lưu lựa chọn</button></div>
+        <p id="plugin-note" class="muted"></p>
+        <hr><h3 data-icon="upload">Plugin WASM bên ngoài</h3>
         <p class="muted">Chọn tệp Acloud WASM v1 (tối đa 1 MiB) hoặc dùng thử Welcome với lệnh <code>/ac hello</code>. Chưa hỗ trợ tệp .jar của Paper và Spigot.</p>
         <div class="actions">
           <button id="plugin-upload" class="primary" data-icon="upload">Cài từ tệp</button>

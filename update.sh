@@ -32,7 +32,7 @@ done
 "$node" --test
 "$node" site.js
 cmp site/soulshale-web.wasm "$relay/site/soulshale-web.wasm"
-echo '8dd1859ef15218f40b2b39927fa1cb7e00a20a148a8ce3b8360a20ce80f5fcc3  site/acloud-web.wasm' | sha256sum -c -
+echo 'fcfae32686aa00dd33b36d280212e56731bf71c0a6237a85bee9b4f0eb2f9adb  site/acloud-web.wasm' | sha256sum -c -
 echo 'de3b2be5ab2cd3d9d19ec0d299540dec8ddfb4b480a81d27b263d57cf16818d2  site/welcome.wasm' | sha256sum -c -
 cp -p "$relay"/{accounts.caddy,key.pem,cert.pem} .
 "$node" --input-type=module -e 'import {openAccounts} from "./accounts.js"; openAccounts(":memory:", "accounts.caddy").close()'

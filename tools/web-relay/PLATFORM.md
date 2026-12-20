@@ -179,3 +179,61 @@ the relay and dashboard, then restarts the service. Players will disconnect.
 The script expects the original service name, ports and install paths.
 It leaves accounts, certificates, domain settings and browser data in place.
 Reload the page after the update and sign in again.
+
+## Phase 2 plugins
+
+Stop the server and back up the world before enabling plugins for the first
+time. Accepting the upgrade switches that world to the 26.4.1 WASM build.
+Disabling the plugins keeps this build. Settings are per browser server.
+The five built-ins execute as part of the trusted Rust server. Third-party
+WASM workers retain the separate v1 capability and resource limits.
+
+* Essentials offers `/ac where`, `sethome`, `home`, `setspawn` and `spawn`.
+  Locations work within the saved dimension. Spawn here is a warp point.
+* Permissions offers `/ac role <online-name> guest|member|vip|manager` to
+  console and level-4 operators. These roles affect Acloud commands only.
+  Guests cannot use home, pay or buy. VIP prices are 90% rounded up per
+  item. Managers can grant coins and set the shared warp.
+* Economy starts each UUID at 100 coins. Use `/ac balance`, `/ac pay Alex 5`
+  or, as a manager or owner, `/ac money Alex 5`. Targets must be online.
+* Shop depends on Economy. Use `/ac shop` and `/ac buy bread 2`.
+  The server debits before giving items and refunds rejected commands.
+  A browser crash can interrupt this sequence. Balances, roles and locations
+  share the world-local file `plugins/acloud-data.json` (2 MiB maximum).
+* Auth relies on Java account authentication or the trusted Xbox gateway.
+  Owners use `/ac auth add Alex`, `remove Alex`, `list`, `on` or `off`.
+  Disabling the feature leaves the vanilla whitelist intact. No passwords
+  are accepted through game chat.
+
+## Optional shared crossplay gateway
+
+Install on the same Ubuntu amd64 VPS after updating the relay. This script
+downloads pinned Temurin 25, Velocity, Geyser, Floodgate, ViaVersion and
+ViaBackwards releases. It manages the gateway configs and restarts the
+gateway on subsequent runs. Plan a maintenance window for connected players.
+
+```sh
+sudo bash tools/web-relay/crossplay.sh YOUR_PUBLIC_IPV4
+sudo systemctl restart acloud-relay
+sudo journalctl -u acloud-crossplay -n 60
+```
+
+Allow TCP 25566 for Java via Velocity, TCP and UDP 19132 for Bedrock and
+UDP 19133 for WebRTC. Use the same wildcard DNS hostname as direct Java
+(TCP 25565). A shared gateway ping does not indicate a world is running.
+Enable crossplay for the target world before starting it. Clients must
+preserve the hostname. Joining by IP cannot select a world. Bedrock names
+have a dot prefix. Java online mode and Bedrock login validation stay on.
+
+Velocity forwards authenticated connections to loopback TCP 25579 using
+BungeeGuard. Keep both copies of the shared secret private. The relay
+rejects forwarded identities on 25565 and replaces the gateway token with
+a credential bound to the authenticated dashboard account. The gateway
+speaks Java 26.3 (777), also used by this Geyser release. Soulshale's WASM
+adapter handles 26.3 to 26.4.1. Keep the protocol in routing.js and the
+ViaVersion configuration in sync. Test client versions after updates.
+
+The shared service has a 768 MiB heap and 1500 MiB total memory limit.
+To disable it, stop and disable acloud-crossplay, remove
+CROSSPLAY_SECRET_FILE from /opt/acloud-relay/relay.env and restart
+acloud-relay. Refresh the dashboard after enabling or disabling it.

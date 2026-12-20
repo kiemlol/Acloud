@@ -31,7 +31,7 @@ work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 cd "$work"
 mkdir -p bin tools/web-relay web
-cp "$src"/tools/web-relay/{server.js,accounts.js,accounts.test.js,recover.js,acloud-passwd,relay.js,relay.test.js,names.js,routing.js,site.js,package.json,package-lock.json,Caddyfile.platform,platform.sh,acloud-relay.service} tools/web-relay/
+cp "$src"/tools/web-relay/{crossplay.sh,server.js,accounts.js,accounts.test.js,recover.js,acloud-passwd,relay.js,relay.test.js,names.js,routing.js,site.js,package.json,package-lock.json,Caddyfile.platform,platform.sh,acloud-relay.service} tools/web-relay/
 cp "$src"/web/{*.js,*.css,acloud-web.wasm,welcome.wasm,index.html,login.html,LICENSE,NOTICE,THIRD-PARTY-LICENSES} web/
 cp "$src"/{LICENSE,NOTICE} .
 fetch() { curl -fsSL --retry 3 --connect-timeout 15 --max-time 300 --proto '=https' "$1" -o "$2"; }
@@ -41,7 +41,7 @@ else
   fetch https://raw.githubusercontent.com/kiemlol/Acloud/d22d082e66868df24000cc5bb91852a2619737bb/web/soulshale-web.wasm web/soulshale-web.wasm
 fi
 echo 'bf332af252d425466420e5930afcd5af4d4aeafe57ea1f5b79a0d86d8959725d  web/soulshale-web.wasm' | sha256sum -c -
-echo '8dd1859ef15218f40b2b39927fa1cb7e00a20a148a8ce3b8360a20ce80f5fcc3  web/acloud-web.wasm' | sha256sum -c -
+echo 'fcfae32686aa00dd33b36d280212e56731bf71c0a6237a85bee9b4f0eb2f9adb  web/acloud-web.wasm' | sha256sum -c -
 echo 'de3b2be5ab2cd3d9d19ec0d299540dec8ddfb4b480a81d27b263d57cf16818d2  web/welcome.wasm' | sha256sum -c -
 fetch https://nodejs.org/dist/v24.24.0/node-v24.24.0-linux-x64.tar.xz node.tar.xz
 echo 'e18f625c59096773a08eabc889e41a9b44a265478ca3ad36441b66f8216dde17  node.tar.xz' | sha256sum -c -

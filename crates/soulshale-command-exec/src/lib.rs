@@ -4,6 +4,8 @@
 //! only offers and parses nodes the source may use, and every command node carries its
 //! required level (SEC-12).
 
+#[cfg(target_os = "wasi")]
+mod acloud;
 pub mod advancement_cmd;
 pub mod bans;
 pub mod block_runner;
@@ -141,7 +143,7 @@ pub fn build_dispatcher(
         use soulshale_command::{ArgumentType, StringKind, argument, literal};
         let mut root = literal("ac");
         let mut enabled = false;
-        for name in names.split(',').take(64) {
+        for name in names.split(',').take(80) {
             if name.is_empty()
                 || name.len() > 24
                 || !name

@@ -20,6 +20,21 @@ pub(crate) fn browser(config: &mut Config) {
     // and no one may join under another player's name.
     if soulshale_platform::env::var(TEST_ENV).as_deref() != Ok("1") {
         config.properties.online_mode = true;
+        // A ZIP cannot opt into forwarding or supply a trusted proxy. Only
+        // the authenticated panel supplies this browser account's token.
+        let proxy = &mut config.server.proxy;
+        proxy.bungeecord = false;
+        proxy.velocity_secret.clear();
+        proxy.trusted_proxies.clear();
+        proxy.bungeeguard_tokens.clear();
+        if let Ok(token) = soulshale_platform::env::var("ACLOUD_CROSSPLAY")
+            && token.len() == 64
+            && token.bytes().all(|b| b.is_ascii_hexdigit())
+        {
+            proxy.bungeeguard_tokens.push(token);
+            proxy.bungeecord = true;
+            proxy.allow_direct_connections = true;
+        }
     }
     // An exported world opens in Vanilla and every tool without a conversion.
     adapt(config, "storage.world-format", |_| {

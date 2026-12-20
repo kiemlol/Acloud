@@ -49,8 +49,8 @@ async function fixture(t, options = { address: 'play.example.org:25565' }) {
     session: req => req.headers['x-test-id'] ? { user: req.headers['x-test-id'] } : null,
     track() {},
   } : null;
-  const { gateway, minecraft } = createRelay({ auth, cert, key: readFileSync(join(dir, 'key')), origin, ...options });
-  for (const listener of [gateway, minecraft]) {
+  const { gateway, minecraft, crossplay } = createRelay({ auth, cert, key: readFileSync(join(dir, 'key')), origin, ...options });
+  for (const listener of [gateway, minecraft, crossplay].filter(Boolean)) {
     listener.listen(0, '127.0.0.1');
     t.after(() => listener.close());
     await once(listener, 'listening');
@@ -89,7 +89,7 @@ async function fixture(t, options = { address: 'play.example.org:25565' }) {
     assert.equal((await frame(socket, 0x86)).toString('hex'), '0102030405060708');
     return { control: socket, address };
   }
-  return { minecraft, login, open, gateway };
+  return { minecraft, login, open, gateway, crossplay };
 }
 
 test('control session, one-use player streams and reconnect', { timeout: 10000 }, async (t) => {
@@ -240,4 +240,44 @@ test('both addresses route to the same server and consume only one slot', { time
   }
   first.control.destroy();
   second.control.destroy();
+});
+
+test('only the authenticated local bridge can forward a profile, scoped to the host owner', {timeout:10000}, async t => {
+  const secret = 'a'.repeat(64);
+  const { gateway, minecraft, crossplay, login, open } = await fixture(t, {
+    domain:'play.example.org', crossplaySecret:secret,
+  });
+  async function config(user) {
+    const res = await fetch('http://127.0.0.1:' + gateway.address().port + '/relay/config', {headers:{'X-Test-Id':user}});
+    return (await res.json()).crossplay;
+  }
+  const { control, address } = await login('alice');
+  const alice = await config('alice');
+  const bob = await config('bob');
+  assert.match(alice,/^[a-f0-9]{64}$/);
+  assert.notEqual(alice, bob);
+  assert.notEqual(alice, secret);
+  const v = n => n < 128 ? [n] : [(n & 127) | 128, n >> 7];
+  function loginBytes(token, ip='192.0.2.1') {
+    const props = JSON.stringify([{name:'bungeeguard-token',value:token}]);
+    const field = Buffer.from([address, ip, 'b'.repeat(32), props].join('\0'));
+    const packet = [0,...v(777),...v(field.length),...field,99,221,2];
+    return Buffer.from([...v(packet.length),...packet,1,0]);
+  }
+  for (const [listener,token] of [[minecraft,alice],[minecraft,secret],[crossplay,bob]]) {
+    const rejected = connect(listener.address().port,'127.0.0.1');
+    rejected.write(loginBytes(token));
+    await once(rejected,'close');
+  }
+  const client = connect(crossplay.address().port,'127.0.0.1');
+  t.after(()=>client.destroy());
+  client.write(loginBytes(secret).subarray(0,1));
+  await once(client,'connect');
+  client.write(loginBytes(secret).subarray(1));
+  const stream = await open('alice');
+  stream.write(Buffer.concat([Buffer.from('SSRSTRM1'),await frame(control,0x84)]));
+  await read(stream,28);
+  const expected = loginBytes(alice,'127.0.0.1');
+  assert.deepEqual(await read(stream,expected.length),expected);
+  control.destroy();
 });
