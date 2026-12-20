@@ -163,3 +163,15 @@ SSH, and DNS settings to the operator. Use `journalctl -u acloud-relay`
 for logs. Run future account commands as root in
 `/opt/acloud-relay/tools/web-relay` with `/opt/acloud-relay/bin` first in
 PATH. Restart the service to load new users during a maintenance window.
+
+## Updating the initial systemd deployment
+
+For a machine provisioned with the original Ubuntu installer, stop the
+worlds first. Run `bash update.sh` as root from the deployment branch.
+This downloads the pinned release, checks the existing dependencies and
+WebAssembly build, tests the relay and generates the site in a staging
+directory. It backs up the affected files under /opt/acloud-relay, updates
+the relay and dashboard, then restarts the service. Players will disconnect.
+The script expects the original service name, ports and install paths.
+It leaves accounts, certificates, domain settings and browser data in place.
+Reload the page after the update so the browser requests short names.

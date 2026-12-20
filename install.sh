@@ -2,7 +2,7 @@
 # Bootstrap the reviewed release without requiring git or an existing checkout.
 set -euo pipefail
 umask 077
-revision=9d3c4a10782116cfc844a3ac521afba65e3e495e
+revision=be324b7912bea243f4e8c572a50c0bd7ea7ef3a6
 if [[ ${1:-} != --check && $# != 2 ]]; then
   echo "Usage: bash install.sh example.org 203.0.113.10" >&2
   exit 1
