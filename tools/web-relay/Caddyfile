@@ -1,0 +1,16 @@
+{$WEB_HOST} {
+	basic_auth {
+		admin {$PASSWORD_HASH}
+	}
+	header {
+		Cross-Origin-Opener-Policy same-origin
+		Cross-Origin-Embedder-Policy require-corp
+	}
+	handle /relay/* {
+		reverse_proxy 127.0.0.1:25581
+	}
+	handle {
+		root * {$WEB_ROOT}
+		file_server
+	}
+}
