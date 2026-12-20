@@ -281,6 +281,25 @@ pub fn execute(
 ) -> Result<i32, CommandError> {
     let global = env.global;
     match parsed.command {
+        #[cfg(target_os = "wasi")]
+        CommandId::WebPlugin => {
+            // Never give a guest a command source, only a bounded event. Success
+            // means the host accepted the event, not that guest code has run.
+            let Some(line) = parsed.input.strip_prefix("ac ") else {
+                return Err(CommandError::new("command.failed", vec![]));
+            };
+            if line.len() > 512 {
+                return Err(CommandError::new("command.failed", vec![]));
+            }
+            let event = serde_json::json!({
+                "event": "plugin-command",
+                "line": line,
+                "player": source.uuid().map(|_| source.text_name()),
+            });
+            Ok(i32::from(soulshale_platform::embed::host_event(
+                &event.to_string(),
+            )))
+        }
         CommandId::Plugin(command) => plugin_command(env, source, parsed, command),
         CommandId::Advancement { grant, mode } => {
             super::advancement_cmd::advancement(grant, mode, &parsed.args, source, env)
@@ -544,6 +563,8 @@ fn execute_other(
         | CommandId::ReturnRun
         | CommandId::DebugFunction => Err(CommandError::new("command.unknown.command", vec![])),
         // Handled by `execute`, which only passes the other commands here.
+        #[cfg(target_os = "wasi")]
+        CommandId::WebPlugin => already_dispatched(),
         CommandId::Plugin(_) | CommandId::Advancement { .. } => already_dispatched(),
         CommandId::GameModeSelf | CommandId::GameModeTargets => already_dispatched(),
         CommandId::GameRuleQuery(_) | CommandId::GameRuleSet(_) => already_dispatched(),

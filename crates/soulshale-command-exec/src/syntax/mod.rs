@@ -728,6 +728,9 @@ pub enum WorldBorderOp {
 pub enum CommandId {
     /// A command of a plugin: the plugin host's command key.
     Plugin(u32),
+    /// An explicitly installed browser plugin, dispatched asynchronously by the page.
+    #[cfg(target_os = "wasi")]
+    WebPlugin,
     /// `advancement (grant|revoke) <targets> ...` (`grant` = true).
     Advancement { grant: bool, mode: AdvancementMode },
     /// `gamemode <gamemode>` for the source.

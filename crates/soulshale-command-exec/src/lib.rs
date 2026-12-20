@@ -136,6 +136,32 @@ pub fn build_dispatcher(
         session: server.debug.session_recording,
     };
     crate::syntax::register_server(&mut dispatcher, options);
+    #[cfg(target_os = "wasi")]
+    if let Ok(names) = soulshale_platform::env::var("ACLOUD_PLUGIN_COMMANDS") {
+        use soulshale_command::{ArgumentType, StringKind, argument, literal};
+        let mut root = literal("ac");
+        let mut enabled = false;
+        for name in names.split(',').take(64) {
+            if name.is_empty()
+                || name.len() > 24
+                || !name
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+            {
+                continue;
+            }
+            enabled = true;
+            root = root.then(
+                literal(name).executes(CommandId::WebPlugin).then(
+                    argument("args", ArgumentType::String(StringKind::GreedyPhrase))
+                        .executes(CommandId::WebPlugin),
+                ),
+            );
+        }
+        if enabled {
+            dispatcher.register(root);
+        }
+    }
     blocked::block(&mut dispatcher, &server.commands.blocked);
     dispatcher
 }
