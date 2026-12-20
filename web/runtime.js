@@ -127,13 +127,13 @@ export function configure({ gateway, apiRelay, captcha, env } = {}) {
   if (env) developerEnv = { ...env };
 }
 
-function module(value) {
+function module(value, progress) {
   const url = value.pluginRuntime ? pluginUrl : wasmUrl;
   if (url !== compiledUrl) {
     compiledUrl = url;
     compiled = null;
   }
-  compiled ??= loadModule(url).catch((error) => {
+  compiled ??= loadModule(url, { progress }).catch((error) => {
     if (compiledUrl === url) compiled = null;
     throw error;
   });
@@ -640,8 +640,9 @@ function runOptions(value, { resources, env = {}, relay }) {
 }
 
 // Runs the web shell once with `args` (no server) and returns its standard output.
-async function runShell(value, args) {
-  const { module: compiledModule, limits } = await module(value);
+async function runShell(value, args, progress) {
+  const { module: compiledModule, limits } = await module(value, progress);
+  progress?.({ stage:'settings' });
   let out = '';
   let err = '';
   const resources = defaults();
@@ -674,14 +675,12 @@ export const settings = {
   // The form's values: level-name, level-seed, gamemode, difficulty, view-distance,
   // simulation-distance, max-players, white-list, enforce-whitelist, motd, profile; also
   // whitelist (names) and world-exists.
-  async get(id) {
-    const value = await meta(id);
-    return exclusive(id, async () => lastJson(await runShell(value, ['settings', 'get'])));
+  async get(id, progress) {
+    return exclusive(id, async () => lastJson(await runShell(await meta(id), ['settings', 'get'], progress)));
   },
   // Writes the given keys through the server's own config files (stopped servers only).
   async set(id, values) {
-    const value = await meta(id);
-    await exclusive(id, () => runShell(value, ['settings', 'set', JSON.stringify(values)]));
+    await exclusive(id, async () => runShell(await meta(id), ['settings', 'set', JSON.stringify(values)]));
   },
 };
 
@@ -710,11 +709,12 @@ export async function start(id, { eulaAccepted = false, memoryMiB, cores, tunnel
   };
   let current;
   try {
+    onEvent({ event:'preparing', stage:'files' });
     current = await folderBeforeStart(await meta(id), onEvent);
     await acceptEula(current, eulaAccepted);
     await store.remove(`${TMP}/${id}`);
     const [{ module: compiledModule, limits }, selectedRelay] = await Promise.all([
-      module(current), relay === undefined ? discoverRelay() : relay,
+      module(current, progress => onEvent({ event:'preparing', ...progress })), relay === undefined ? discoverRelay() : relay,
     ]);
     onEvent({ event: 'storage', ...(await storage.estimate()) });
     const session = await launch(current, { resources, tunnelTicket, relay: selectedRelay, compiledModule, limits, onOutput, onEvent, onExit, releaseAll });
@@ -843,6 +843,7 @@ async function launch(value, { resources, tunnelTicket, relay, compiledModule, l
     }
   };
   const hidden = () => document.visibilityState === 'hidden' && syncMirror();
+  if (value.webPlugins?.some(p => p.enabled)) onEvent({ event:'preparing', stage:'plugins' });
   const host = await pluginHost(value.webPlugins ?? [], key => readPlugin(value, key), {
     budget:pluginBudget,
     send:line => session.send(line),
@@ -851,6 +852,7 @@ async function launch(value, { resources, tunnelTicket, relay, compiledModule, l
   });
   const env = { ACLOUD_PLUGIN_COMMANDS:host.commands.join(',') };
   if (tunnelTicket) env.SOULSHALE_TUNNEL_TICKET = tunnelTicket;
+  onEvent({ event:'preparing', stage:'worker' });
   server = await startServer({
     module: compiledModule,
     limits,

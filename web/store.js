@@ -15,6 +15,14 @@ const pending = new Map();
 function call(op, ...args) {
   if (!worker) {
     worker = new Worker(new URL('./files-worker.js', import.meta.url), { type: 'module' });
+    const writer = worker;
+    writer.onerror = writer.onmessageerror = () => {
+      if (worker !== writer) return;
+      writer.terminate();
+      worker = null;
+      for (const request of pending.values()) request.reject(Error('Lỗi truy cập tệp trên thiết bị. Hãy thử lại.'));
+      pending.clear();
+    };
     worker.onmessage = ({ data }) => {
       const request = pending.get(data.id);
       pending.delete(data.id);

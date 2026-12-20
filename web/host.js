@@ -66,34 +66,81 @@ export function memoryImport(bytes) {
   throw new Error('the module imports no memory');
 }
 
-// Compiles the module at `url` while it downloads (`compileStreaming`) and reads its memory
-// limits from the first bytes of a second copy of the response, which is then dropped.
-export async function loadModule(url) {
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
-  const copy = response.clone();
-  const compiling = WebAssembly.compileStreaming(response);
-  const reader = copy.body.getReader();
-  let head = new Uint8Array(0);
-  let limits;
-  try {
-    while (!limits) {
-      const { done, value } = await reader.read();
-      if (done) throw new Error(`${url}: the module imports no memory`);
-      const grown = new Uint8Array(head.length + value.length);
-      grown.set(head);
-      grown.set(value, head.length);
-      head = grown;
-      try {
-        limits = memoryImport(head);
-      } catch (error) {
-        if (error !== INCOMPLETE) throw error;
+// Consume the response once. Cloning a large body for the import header
+// leaves a second stream that some mobile browsers buffer or stall on.
+export async function loadModule(url, { progress = () => {}, idleMs = 25000, compileMs = 60000 } = {}) {
+  for (let attempt = 0; ; attempt++) {
+    const controller = new AbortController();
+    let timer, reader, timedOut;
+    const alarm = (ms, message) => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        timedOut = Error(message);
+        controller.abort();
+        reader?.cancel().catch(() => {});
+      }, ms);
+    };
+    const network = () => alarm(idleMs, 'Tải máy chủ bị gián đoạn. Kiểm tra mạng rồi thử lại.');
+    let compiling = false;
+    try {
+      progress({ stage:'download', bytes:0, attempt });
+      network();
+      const response = await fetch(url, { signal:controller.signal, cache:attempt ? 'reload' : 'default' });
+      if (response.status === 401 || (response.redirected && new URL(response.url).pathname === '/login.html')) {
+        throw Error('Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.');
       }
+      if (!response.ok) throw Error('Tải máy chủ thất bại (HTTP ' + response.status + ').');
+      if (!response.body || !response.headers.get('content-type')?.startsWith('application/wasm')) {
+        throw Error('Máy chủ không trả về tệp WASM. Hãy tải lại trang.');
+      }
+      reader = response.body.getReader();
+      let header = new Uint8Array(0), limits, bytes = 0, last = 0;
+      const stream = new ReadableStream({
+        async pull(sink) {
+          const chunk = await reader.read();
+          if (timedOut) throw timedOut;
+          if (chunk.done) {
+            if (!limits) throw Error('Tệp WASM thiếu phần khai báo bộ nhớ.');
+            compiling = true;
+            progress({ stage:'compile', bytes });
+            alarm(compileMs, 'Biên dịch WASM quá lâu. Hãy đóng các tab không dùng rồi thử lại.');
+            sink.close();
+            return;
+          }
+          const data = chunk.value;
+          bytes += data.length;
+          network();
+          if (!limits) {
+            const grown = new Uint8Array(header.length + data.length);
+            grown.set(header);
+            grown.set(data, header.length);
+            header = grown;
+            try { limits = memoryImport(header); header = null; }
+            catch (error) { if (error !== INCOMPLETE || header.length > 1048576) throw error; }
+          }
+          if (bytes - last >= 524288) {
+            progress({ stage:'download', bytes, attempt });
+            last = bytes;
+          }
+          sink.enqueue(data);
+        },
+        cancel() { return reader.cancel(); },
+      });
+      const input = new Response(stream, { headers:{ 'Content-Type':'application/wasm' } });
+      const compiled = WebAssembly.compileStreaming(input);
+      const timeout = new Promise((_, reject) => {
+        controller.signal.addEventListener('abort', () => reject(timedOut), { once:true });
+      });
+      const module = await Promise.race([compiled, timeout]);
+      return { module, limits };
+    } catch (error) {
+      if (compiling || (!timedOut && !(error instanceof TypeError))) throw timedOut || error;
+      if (attempt) throw timedOut || Error('Không tải được WASM. Hãy kiểm tra mạng và thử lại.');
+    } finally {
+      clearTimeout(timer);
+      reader?.cancel().catch(() => {});
     }
-  } finally {
-    reader.cancel().catch(() => {});
   }
-  return { module: await compiling, limits };
 }
 
 // The memory one core's threads may take (their 16 MiB stacks and work) in the shared memory.
@@ -116,7 +163,7 @@ export function hostCores(maximum) {
 // runs the settings mode instead of the server). Calls `onOutput(text, stream)` with the
 // console output, `onEvent(object)` with each status event (`{event: 'ready'}`, …, see
 // `src/events.rs`) and `onExit(code, error)` once when it ended.
-export async function startServer({ bytes, module, limits, maximum, spawn, channel, storage, mounts, env, args = [], gateway, preferredGateway, apiRelay, onOutput, onEvent = () => {}, onExit }) {
+export async function startServer({ bytes, module, limits, maximum, spawn, channel, storage, mounts, env, args = [], gateway, preferredGateway, apiRelay, startupMs = 30000, onOutput, onEvent = () => {}, onExit }) {
   if (!module) {
     module = await WebAssembly.compile(bytes);
     limits = memoryImport(bytes);
@@ -137,9 +184,18 @@ export async function startServer({ bytes, module, limits, maximum, spawn, chann
 
   const kernel = spawn('kernel');
   workers.add(kernel);
+  let initialized = false, initTimer, firstActivity;
+  function watch(worker, failed) {
+    for (const event of ['error', 'messageerror']) {
+      if (worker.addEventListener) worker.addEventListener(event, failed);
+      else worker.on?.(event, failed);
+    }
+  }
   await new Promise((ready, failed) => {
+    initTimer = setTimeout(() => failed(Error('Không mở được bộ nhớ trình duyệt trong thời gian chờ. Hãy thử lại.')), startupMs);
     onMessage(kernel, (message) => {
-      if (message.ready) ready();
+      if (message.initError) failed(Error('Không mở được thư mục máy chủ. ' + message.initError));
+      else if (message.ready) { initialized = true; ready(); }
       else if (message.out !== undefined) onOutput(message.out, message.stream);
       else if (message.event !== undefined) onEvent(JSON.parse(message.event));
       else if (message.answer) {
@@ -149,12 +205,19 @@ export async function startServer({ bytes, module, limits, maximum, spawn, chann
         if (call) error === undefined ? call.resolve(result) : call.reject(Object.assign(new Error(error.message), error));
       }
     });
-    if (kernel.addEventListener) kernel.addEventListener('error', failed);
-    else if (kernel.on) kernel.on('error', failed);
+    watch(kernel, error => {
+      const detail = error?.message || 'Trình duyệt không khởi tạo được bộ xử lý tệp.';
+      if (initialized) end(134, detail);
+      else failed(Error(detail));
+    });
     kernel.postMessage({ init: { memory, storage, mounts: mounts ?? [], gateway, preferredGateway, apiRelay } });
-  });
+  }).catch(error => {
+    kernel.terminate();
+    throw error;
+  }).finally(() => clearTimeout(initTimer));
 
   function end(code, error) {
+    clearTimeout(firstActivity);
     if (ended) return;
     ended = true;
     for (const worker of workers) worker.terminate();
@@ -170,23 +233,32 @@ export async function startServer({ bytes, module, limits, maximum, spawn, chann
     const worker = spawn('thread');
     workers.add(worker);
     onMessage(worker, (message) => {
-      if (message.spawn) startThread(message.spawn.tid, message.spawn.arg);
-      else if (message.exit !== undefined) end(message.exit, message.error);
+      if (tid === 0) clearTimeout(firstActivity);
+      if (message.spawn) {
+        try { startThread(message.spawn.tid, message.spawn.arg); }
+        catch (error) { end(134, error.message); }
+      } else if (message.exit !== undefined) end(message.exit, message.error);
       else if (message.done !== undefined) {
         workers.delete(worker);
         worker.terminate();
       }
     });
     const failed = (error) => end(134, String(error && (error.stack || error.message) ? error.stack || error.message : error));
-    if (worker.addEventListener) worker.addEventListener('error', failed);
-    else if (worker.on) worker.on('error', failed);
+    watch(worker, failed);
     worker.postMessage(
       { module, memory, kernel: threadSide, tid, arg, argv: ['soulshale-web', ...args], env, ids },
       [threadSide],
     );
   }
 
-  startThread(0, 0);
+  // The main thread acknowledges instantiation before Rust opens the world.
+  firstActivity = setTimeout(() => end(134, 'Luồng WASM không phản hồi. Hãy thử giảm RAM hoặc số luồng CPU.'), startupMs);
+  try { startThread(0, 0); }
+  catch (error) {
+    clearTimeout(firstActivity);
+    for (const worker of workers) worker.terminate();
+    throw error;
+  }
   return {
     // Sends a console line.
     send: (line) => kernel.postMessage({ stdin: `${line}\n` }),

@@ -365,7 +365,11 @@ async function loadConfig() {
   }
   text('config-state', 'Đang đọc cấu hình…');
   try {
-    const values = await rt.settings.get(id);
+    const values = await rt.settings.get(id, e => {
+      if (ticket !== nextConfig) return;
+      if (phase === 'starting') preparing(e);
+      else text('config-state', preparationLabel(e));
+    });
     if (ticket !== nextConfig || id !== selected() || phase !== 'idle') return;
     if (pref('compact:'+id) && !values['world-exists']) Object.assign(values, compactDefaults());
     for (const el of $('options').elements) {
@@ -413,8 +417,25 @@ function captcha(url) {
   if (url && /^https:\/\//.test(url)) $('captcha-link').href = url;
   else $('captcha-link').removeAttribute('href');
 }
+function preparationLabel(e) {
+  if (e.stage === 'download') {
+    const amount = e.bytes ? ' · ' + (e.bytes / 1048576).toFixed(1) + ' MiB' : '…';
+    return (e.attempt ? 'Đang tải lại' : 'Đang tải WASM') + amount;
+  }
+  return ({
+    files:'Đang mở thư mục…', compile:'Đang biên dịch WASM…', settings:'Đang đọc cấu hình…',
+    plugins:'Đang nạp plugin…', worker:'Đang mở máy chủ…',
+  })[e.stage];
+}
+function preparing(e) {
+  if (phase !== 'starting') return;
+  const label = preparationLabel(e);
+  status(label, 'busy');
+  if (!e.bytes || e.stage === 'compile') print(label, true);
+}
 function onEvent(e) {
   switch (e.event) {
+    case 'preparing': preparing(e); break;
     case 'plugin-status': pluginUI.status(e); break;
     case 'starting': status(`Đang khởi động · ${e.percent}%`, 'busy'); break;
     case 'ready':
@@ -471,7 +492,7 @@ async function start() {
   pluginUI.reset();
   if (page === 'plugins') pluginUI.refresh();
   phase = 'starting';
-  status('Đang chuẩn bị…', 'busy');
+  status('Đang kiểm tra bộ nhớ…', 'busy');
   controls();
   warning('');
   wakeScreen();
@@ -481,7 +502,7 @@ async function start() {
     if ((await rt.folder.status(id)).permission === 'prompt') await rt.folder.permit(id);
     print(`Khởi động với ${memoryMiB} MiB RAM · ${cores} luồng CPU.`, true);
     if (pref('compact:'+id)) {
-      const config = await rt.settings.get(id);
+      const config = await rt.settings.get(id, preparing);
       if (!config['world-exists']) {
         await rt.settings.set(id, compactDefaults());
         pref('max:'+id, 6);

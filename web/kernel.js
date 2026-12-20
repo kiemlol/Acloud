@@ -52,7 +52,13 @@ onMessage(port, async (message) => {
     gateway = init.gateway || gateway;
     preferred = init.preferredGateway?.url ? init.preferredGateway : null;
     apiRelay = init.apiRelay || '';
-    storage = await mounted(init.storage, init.mounts ?? []);
+    try {
+      storage = await mounted(init.storage, init.mounts ?? []);
+    } catch (error) {
+      // A rejected async event handler doesn't trigger the creator's error listener.
+      port.postMessage({ initError:String(error?.message || error) });
+      return;
+    }
     fds.set(0, { kind: 'stdin' });
     fds.set(1, { kind: 'out', stream: 'stdout' });
     fds.set(2, { kind: 'out', stream: 'stderr' });

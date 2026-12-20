@@ -5,7 +5,15 @@
 		X-Frame-Options DENY
 		X-Content-Type-Options nosniff
 		Referrer-Policy same-origin
-		Cache-Control "no-store"
+	}
+	@other not path /soulshale-web.wasm /acloud-web.wasm
+	header @other Cache-Control "no-store"
+	@modules path /soulshale-web.wasm /acloud-web.wasm
+	header @modules Cache-Control "private, no-cache"
+	encode @modules gzip {
+		match {
+			header Content-Type application/wasm*
+		}
 	}
 	@api path /relay/* /auth/*
 	handle @api {

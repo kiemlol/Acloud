@@ -148,6 +148,7 @@ function run({ module, memory, kernel, tid, arg, argv, env, ids }) {
   WebAssembly.instantiate(module, imports).then((instance) => {
     try {
       if (tid === 0) {
+        port.postMessage({ instantiated:true });
         instance.exports._start();
         port.postMessage({ exit: 0 });
       } else {
