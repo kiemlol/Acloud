@@ -1,7 +1,7 @@
-# Android update draft
+# Android updates
 
 The existing 0.3.0 alpha (code 4) has no updater. Back up the server, stop it and
-install the first test APK manually over the original. Keep the original installed.
+install the current stable APK manually over the original. Keep the original installed.
 Android will retain its private files when the package ID and certificate match.
 The test APKs share the same private data. Android will reject a downgrade.
 
@@ -44,7 +44,7 @@ failed save. Test builds use no trust bypass and have no silent install path.
 
 ## Stable channel and approval
 
-The default build is a **local candidate** (code 7, 0.3.1). The only discovery
+The default build is a **local candidate** (code 9, 0.3.2). The only discovery
 URL is https://github.com/kiemlol/Acloud/releases/download/android-stable/latest.json.
 It is independent of the branch, tags and GitHub's “latest release” selection.
 No CI or build step publishes anything. If the asset does not exist, the
@@ -57,10 +57,10 @@ Keep the stable pointer unchanged until the owner approves publication. The
    checks from the Android directory with Android Build Tools on PATH.
    ```sh
    bash test.sh
-   bash tests/check-updates.sh dist/Acloud-0.3.0-arm64.apk build/Acloud-5.apk build/Acloud-6.apk build/Acloud.apk
+   bash tests/check-updates.sh dist/Acloud-0.3.0-arm64.apk build/Acloud-5.apk build/Acloud-6.apk dist/Acloud-0.3.1-arm64.apk build/Acloud-8.apk build/Acloud.apk
    ```
    Here build/Acloud.apk must have been made by running bash build.sh without test arguments.
-2. Publish the approved APK as Acloud-0.3.1-arm64.apk on the final android-v0.3.1
+2. Publish the approved APK as Acloud-0.3.2-arm64.apk on the final android-v0.3.2
    GitHub Release. Keep prereleases and drafts out of the stable pointer.
 3. Download the exact public asset link over HTTPS without authentication.
    Verify byte equality to the local APK, apksigner verification, the original

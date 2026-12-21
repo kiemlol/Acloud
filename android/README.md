@@ -1,6 +1,6 @@
-# Acloud Android 0.3.0 alpha
+# Acloud Android 0.3.2
 
-> The updater is a draft on a separate branch. See [update channels and testing](updates/README.md). The public download below is the previous alpha.
+> Use **Cài đặt → Kiểm tra cập nhật** in 0.3.1. Install 0.3.2 manually over 0.3.0 or a test build to join the stable channel. See [update channels and testing](updates/README.md).
 
 A native Java dashboard and a foreground service for one Paper 1.21.4
 build 232 process at a time. The first release targets 64-bit ARM devices
@@ -28,8 +28,8 @@ The Console trash icon clears the in-memory display only.
 ## Run
 
 1. Stop the server and export a backup before upgrading. Keep the existing
-   app installed to preserve its local data. Install the [signed APK](dist/Acloud-0.3.0-arm64.apk?raw=true)
-   ([SHA-256](dist/Acloud-0.3.0-arm64.apk.sha256)). Create a server via **Máy chủ** or use the default
+   app installed to preserve its local data. Install the [signed APK](https://github.com/kiemlol/Acloud/releases/download/android-v0.3.2/Acloud-0.3.2-arm64.apk)
+   ([SHA-256](https://github.com/kiemlol/Acloud/releases/download/android-v0.3.2/Acloud-0.3.2-arm64.apk.sha256)). Create a server via **Máy chủ** or use the default
    server. Manage heap, processor count, player cap and distance in **Cấu hình**.
 2. For a public Java address, sign in to your existing panel.j2mc.online
    account before starting. Otherwise connect locally to 127.0.0.1:25565.
@@ -108,7 +108,7 @@ and Ed25519 proof. The client strips the relay's PROXY v2 header. Plugins
 will see loopback addresses, so avoid IP-based moderation or identification.
 The Android edition uses the Rust cross-play frontend. Support for
 browser WASM plugins, world sync, automatic ZIP restore and multiple Java
-versions is outside this alpha. The pinned Paper build is an older release.
+versions is outside this release. The pinned Paper build is an older release.
 Review its advisories before exposing a server to untrusted players.
 
 ## Rebuild on Linux x86-64

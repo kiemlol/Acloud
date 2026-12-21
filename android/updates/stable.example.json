@@ -1,9 +1,9 @@
 {
   "channel": "stable",
-  "versionCode": 7,
-  "versionName": "0.3.1",
-  "notes": "Kiểm tra và cài bản cập nhật từ Cài đặt. Hỏi trước khi dừng máy chủ để lưu thế giới.",
-  "apkUrl": "https://github.com/kiemlol/Acloud/releases/download/android-v0.3.1/Acloud-0.3.1-arm64.apk",
+  "versionCode": 9,
+  "versionName": "0.3.2",
+  "notes": "Sửa lỗi Paper bị treo sau khi chuẩn bị thế giới. Tự khôi phục các tệp bảo mật Java bị cắt ngắn tên.",
+  "apkUrl": "https://github.com/kiemlol/Acloud/releases/download/android-v0.3.2/Acloud-0.3.2-arm64.apk",
   "sha256": "REPLACE_WITH_VERIFIED_DOWNLOADED_APK_SHA256",
   "draft": true
 }
