@@ -80,3 +80,12 @@ repository; they are downloaded when the tools are built or run.
   Public License 2.0), downloaded from Maven Central into target/vanilla/jacoco/.
 - tools/web-relay uses ws (https://github.com/websockets/ws, MIT), installed separately
   with npm. Its licence is included in the installed package.
+
+Acloud Android
+---------------
+The Android build uses OkHttp 3.14.9 and Okio 1.17.5 (Square, Apache 2.0),
+Bouncy Castle 1.83 (The Legion of the Bouncy Castle, MIT-style licence) and
+XZ for Java 1.10 (0BSD). See android/dependencies.lock and the NOTICE file
+inside the APK. Android OpenJDK 21 and supporting packages are fetched from
+Termux, JNA from Maven Central, Paper from PaperMC and Minecraft from Mojang
+at setup. No Minecraft server code or assets are distributed in the APK.

@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# No Gradle daemon required. See README.md for tool versions.
+set -euo pipefail
+cd "$(dirname "$0")"
+out="$PWD/build"
+bt="${BUILD_TOOLS:-${ANDROID_HOME:-}/build-tools/35.0.0}"
+sdk="${ANDROID_JAR:-${ANDROID_HOME:-}/platforms/android-35/android.jar}"
+cc="${ANDROID_NDK_HOME:?Set ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android28-clang"
+mkdir -p "$out"/{deps,lib/arm64-v8a}
+tmp=$(mktemp -d "$out/jobs.XXXXXXXX")
+trap 'find "$tmp" -depth -delete' EXIT
+mkdir -p "$tmp"/{classes,dex,assets}
+while read -r name uri hash; do
+  file="$out/deps/$name.jar"
+  [[ -f $file ]] || curl -fsSL --retry 3 "https://repo.maven.apache.org/maven2/$uri" -o "$file"
+  echo "$hash  $file" | sha256sum -c -
+done < dependencies.lock
+cp assets/runtime.lock "$tmp/assets/"
+cp ../LICENSE "$tmp/assets/LICENSE"
+{
+  echo "Acloud Android. Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft."
+  echo "OkHttp 3.14.9 and Okio 1.17.5, Square. Apache 2.0 (see LICENSE)."
+  echo "XZ for Java 1.10. 0BSD. https://tukaani.org/xz/java.html"
+  echo "Bouncy Castle 1.83:"
+  java -cp "$out/deps/bcprov-jdk15to18.jar" org.bouncycastle.LICENSE
+} > "$tmp/assets/NOTICE"
+"$cc" -O2 -fPIE -pie -Wl,-z,max-page-size=16384 -o "$out/lib/arm64-v8a/libacloud.so" native/launcher.c -ldl
+"$bt/aapt2" compile --dir res -o "$tmp/res.zip"
+"$bt/aapt2" link --manifest AndroidManifest.xml -I "$sdk" --java "$tmp" -A "$tmp/assets" -o "$tmp/unsigned.apk" "$tmp/res.zip"
+javac -encoding UTF-8 -Xlint:-options -source 8 -target 8 -bootclasspath "$sdk:$bt/core-lambda-stubs.jar" -cp "$out/deps/*" -d "$tmp/classes" "$tmp"/online/j2mc/acloud/R.java src/online/j2mc/acloud/*.java
+(cd "$tmp/classes"; zip -q -r "$tmp/classes.jar" .)
+"$bt/d8" --release --min-api 28 --lib "$sdk" --output "$tmp/dex" "$tmp/classes.jar" "$out"/deps/*.jar
+(cd "$tmp/dex"; zip -q "$tmp/unsigned.apk" classes*.dex)
+(cd "$out"; zip -q "$tmp/unsigned.apk" lib/arm64-v8a/libacloud.so)
+"$bt/zipalign" -P 16 -f 4 "$tmp/unsigned.apk" "$tmp/aligned.apk"
+if [[ -z ${KEYSTORE:-} ]]; then
+  KEYSTORE="$out/local.jks"
+  export KS_PASS=android
+  if [[ ! -f $KEYSTORE ]]; then
+    keytool -genkeypair -alias local -dname 'CN=Acloud Local Test' -keyalg RSA -keysize 3072 -validity 7300 -keystore "$KEYSTORE" -storepass:env KS_PASS -keypass:env KS_PASS
+  fi
+fi
+"$bt/apksigner" sign --ks "$KEYSTORE" --ks-pass env:KS_PASS --out "$out/Acloud.apk" "$tmp/aligned.apk"
+"$bt/apksigner" verify --verbose --print-certs "$out/Acloud.apk"
+sha256sum "$out/Acloud.apk"

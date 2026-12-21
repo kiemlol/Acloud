@@ -1,0 +1,12 @@
+openjdk-21 https://packages.termux.dev/apt/termux-main/pool/main/o/openjdk-21/openjdk-21_21.0.13.1_aarch64.deb 2cfd61fab6bdc76bc78030199f4b339aa641afd1ff3f21122a7ca018446a7a83
+libandroid-shmem https://packages.termux.dev/apt/termux-main/pool/main/liba/libandroid-shmem/libandroid-shmem_0.7_aarch64.deb 0da3a24d558b93c92bcf8d611e0826a99ff96e396b148e6cdf33b47c47c57ff6
+libandroid-spawn https://packages.termux.dev/apt/termux-main/pool/main/liba/libandroid-spawn/libandroid-spawn_0.3_aarch64.deb 7988fa788ef48ab5da9660443905a2e4099ac36221739d72f5c39acc644b4d1c
+libiconv https://packages.termux.dev/apt/termux-main/pool/main/libi/libiconv/libiconv_1.19.1_aarch64.deb a1c6323eff4f660e16ae6f5832356444b3269c19a4f61146355a49e7c4be5ed1
+libjpeg-turbo https://packages.termux.dev/apt/termux-main/pool/main/libj/libjpeg-turbo/libjpeg-turbo_3.2.2_aarch64.deb a158c91d6dfc13d12a4168bf7bec95e57498ed39d74bbce2f94a207005d9ee41
+littlecms https://packages.termux.dev/apt/termux-main/pool/main/l/littlecms/littlecms_2.20_aarch64.deb 20be10d39b67e50366e172d11e7f3895fa2a71b5a86139713a101fa1d3b8d015
+ca-certificates-java https://packages.termux.dev/apt/termux-main/pool/main/c/ca-certificates-java/ca-certificates-java_1:2026.12.03_all.deb a9573b7fe917f79f8e53ee7c0d92452d831fd1e6929f7adec396f5ec8b676957
+zlib https://packages.termux.dev/apt/termux-main/pool/main/z/zlib/zlib_1.4_aarch64.deb e3027565ae50bcd8ba5113c988b589754ae192c9cc3e6afbe3e4ed7c06b2598e
+libc++ https://packages.termux.dev/apt/termux-main/pool/main/libc/libc++/libc++_30_aarch64.deb 53d0b84a7ba7459024257cb94d5b136fe13ef858567f65a8064b35950799f2ca
+jna https://repo.maven.apache.org/maven2/net/java/dev/jna/jna/5.15.0/jna-5.15.0.aar 3ca530b982fa7a31f060fc532c986a92beade90ce605c8df20a18a8b9ce85f8b
+paper https://fill-data.papermc.io/v1/objects/5ee4f542f628a14c644410b08c94ea42e772ef4d29fe92973636b6813d4eaffc/paper-1.21.4-232.jar 5ee4f542f628a14c644410b08c94ea42e772ef4d29fe92973636b6813d4eaffc
+mojang https://piston-data.mojang.com/v1/objects/4707d00eb834b446575d89a61a11b5d548d8c001/server.jar 1066970b09e9c671844572291c4a871cc1ac2b85838bf7004fa0e778e10f1358
