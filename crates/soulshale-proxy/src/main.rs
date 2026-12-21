@@ -104,7 +104,13 @@ fn main() -> ExitCode {
         while stdin_ready(&released) {
             line.clear();
             match stdin.read_line(&mut line) {
-                Ok(0) | Err(_) => break,
+                Ok(0) | Err(_) => {
+                    // Android owns the child through this pipe. Release its listeners if the
+                    // system kills the hosting service without calling onDestroy.
+                    #[cfg(target_os = "android")]
+                    let _ = stop_tx.send(None);
+                    break;
+                }
                 Ok(_) => {}
             }
             if stop_tx.send(Some(line.trim_end().to_owned())).is_err() {

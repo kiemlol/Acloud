@@ -1,14 +1,11 @@
-# Acloud Android 0.2.1 alpha
+# Acloud Android 0.3.0 alpha
 
 A native Java dashboard and a foreground service for one Paper 1.21.4
 build 232 process at a time. The first release targets 64-bit ARM devices
 running Android 9 or newer. Allow at least 2 GiB free for installation,
 the remapping cache and a small world. Larger worlds need additional space.
 
-Version 0.2.1 fixes sign-out so the panel revokes the Android session.
-To revoke older sessions, sign in to the web dashboard and sign out other devices under account security.
-
-[See all five Android screenshots](screenshots/README.md)
+[See the Android screenshots](screenshots/README.md)
 
 ## Dashboard
 
@@ -29,8 +26,8 @@ The Console trash icon clears the in-memory display only.
 ## Run
 
 1. Stop the server and export a backup before upgrading. Keep the existing
-   app installed to preserve its local data. Install the [signed APK](dist/Acloud-0.2.1-arm64.apk?raw=true)
-   ([SHA-256](dist/Acloud-0.2.1-arm64.apk.sha256)). Create a server via **Máy chủ** or use the default
+   app installed to preserve its local data. Install the [signed APK](dist/Acloud-0.3.0-arm64.apk?raw=true)
+   ([SHA-256](dist/Acloud-0.3.0-arm64.apk.sha256)). Create a server via **Máy chủ** or use the default
    server. Manage heap, processor count, player cap and distance in **Cấu hình**.
 2. For a public Java address, sign in to your existing panel.j2mc.online
    account before starting. Otherwise connect locally to 127.0.0.1:25565.
@@ -57,6 +54,44 @@ The Console trash icon clears the in-memory display only.
    private player and plugin data. Uninstalling the app erases its private
    files. Restore ZIPs manually on a compatible host.
 
+## Playing together on Java and Bedrock
+
+1. Stop the server. Under **Cấu hình**, enable **Java + Bedrock** for this
+   profile. Java-only remains the default. Disable any manually installed
+   Geyser, Floodgate or ViaVersion jar first. The application checks for
+   conflicts and keeps user files intact.
+2. Sign in to Acloud for a public address and start the server. On the
+   first cross-play launch the installer retrieves ViaVersion 5.13.2
+   (about 6.4 MiB) from its GitHub release and checks SHA-256. The proxy
+   runs on the phone and uses RAM outside the Paper heap. Leave headroom.
+3. In **Tổng quan**, share the Java address with Java players. In Bedrock
+   choose Add Server, copy the hostname from the Bedrock row and enter
+   its port separately. Only share the assigned endpoint. A loopback
+   address works on the hosting device alone. The Bedrock port is stable
+   per relay identity and may differ from 19132.
+4. The supported Bedrock releases are 1.26.40–44, 1.26.45, 1.26.50–52,
+   1.26.60–66 and 1.26.70–71. Xbox authentication is required. Bedrock
+   names begin with a dot. Both editions use the same Paper world, player
+   cap and plugin data. Plugins that rely on Java-only UI or reject
+   prefixed names may require additional configuration.
+
+The existing relay must return `bedrock: true` on authenticated
+`/relay/config`. Operators should check BEDROCK_IP and the firewall for
+both UDP and TCP on the allocated range. See [relay setup](../tools/web-relay/PLATFORM.md).
+No Java process on the VPS is needed. A separate authenticated WebSocket
+attaches to the Java hostname and forwards RakNet, NetherNet HTTP signaling
+and WebRTC datagrams. The assigned endpoint is advertised for both
+signaling and legacy pings. Losing that socket does not restart Java.
+
+With the switch on, Soulshale Proxy authenticates Java and Bedrock on
+loopback ports 25565 and 19132 respectively. It translates to protocol 779.
+ViaVersion adapts that protocol to Paper 1.21.4. The private Paper backend
+listens on loopback 25566 with Velocity modern forwarding enabled and a
+fresh shared secret per start. Direct backend logins are not supported.
+Keep the backend private. Generated proxy settings, forwarding secrets
+and the Bedrock server identity live outside the world export. Turning
+off the switch restores the Java-only launch path.
+
 ## Boundaries
 
 The CPU setting is -XX:ActiveProcessorCount, a JVM concurrency hint. The RAM
@@ -65,13 +100,13 @@ The foreground service holds a partial wake lock while running. Android can
 still suspend or terminate it. An external power supply does not prevent
 thermal throttling. Test under supervision on each target device.
 
-Paper binds to loopback in online mode. The authenticated relay passes
+In Java-only mode Paper binds to loopback in online mode. The authenticated relay passes
 Minecraft Java streams over WSS with a pinned inner TLS 1.3 control session
 and Ed25519 proof. The client strips the relay's PROXY v2 header. Plugins
 will see loopback addresses, so avoid IP-based moderation or identification.
-The current implementation covers Java TCP. Public Geyser UDP forwarding,
+The Android edition uses the Rust cross-play frontend. Support for
 browser WASM plugins, world sync, automatic ZIP restore and multiple Java
-versions are outside this alpha. The pinned Paper build is an older release.
+versions is outside this alpha. The pinned Paper build is an older release.
 Review its advisories before exposing a server to untrusted players.
 
 ## Rebuild on Linux x86-64
@@ -86,6 +121,11 @@ an ARM64 PIE launcher installed in the APK's native library directory.
 It loads the verified Android Java runtime via JLI. No Termux app or root
 access on the phone is required.
 
+Install the repository's Rust toolchain with the aarch64-linux-android
+target, Python 3 and cargo-about (tested 0.9.3). Make sure cargo and
+cargo-about are on PATH. The build compiles the native proxy, generates
+its licence bundle and packages the 16 KiB aligned ARM64 executable.
+
 Run `./build.sh` from this directory. The output is `build/Acloud.apk`.
 By default a local test keystore is generated. For release signing set
 KEYSTORE to a single-key keystore path and supply KS_PASS in the environment.
@@ -96,8 +136,11 @@ assets/runtime.lock and are absent from the APK.
 
 After a build, install the relay's locked Node dependencies with
 `(cd ../tools/web-relay && npm ci --ignore-scripts)`. Run `./test.sh` using
-Node 22.13+ with TCP port 25569 available. This tests jar handling, ZIP
-export and a signed tunnel against a loopback relay. `./test.sh --runtime`
+Node 22.13+ with TCP 25569 and TCP/UDP 19195 available. This tests jar handling, ZIP
+export and both editions over a signed loopback relay. To probe a running ARM64
+proxy listening on loopback port 19132 use `ACLOUD_NATIVE_TEST=1 ./test.sh`.
+It checks two independent UDP peers, the advertised port, TCP signaling,
+reconnection and the Java data path. `./test.sh --runtime`
 additionally exercises the runtime installer with real downloads. It does
 not accept the EULA or start a game. Test the APK's lifecycle, notifications
 and actual player connections on Android before considering a production rollout.

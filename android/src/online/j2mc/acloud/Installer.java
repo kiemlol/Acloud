@@ -72,6 +72,13 @@ final class Installer {
             Files.deleteIfExists(part.toPath());
         }
     }
+    File viaVersion(File root) throws Exception {
+        File cache=new File(root,"packages");
+        cache.mkdirs();
+        return get(cache,new String[]{"ViaVersion-5.13.2.jar",
+            "https://github.com/ViaVersion/ViaVersion/releases/download/5.13.2/ViaVersion-5.13.2.jar",
+            "89272f936bc2248a0329a35962f1d8ef56ce0fb4f1bab203ecb6145502f4dc00"});
+    }
     // Keep the complete runtime private to the app. Its directory is published once.
     File prepare(File root, File server, InputStream lock) throws Exception {
         File downloads=new File(root,"packages"), home=new File(root,"jdk-21-r1");

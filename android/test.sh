@@ -4,8 +4,9 @@ cd "$(dirname "$0")"
 work=$(mktemp -d "$PWD/build/test.XXXXXXXX")
 trap 'find "$work" -depth -delete' EXIT
 classpath="$work:$PWD/build/deps/*"
-javac -Xlint:-options --release 8 -encoding UTF-8 -cp "$classpath" -d "$work" src/online/j2mc/acloud/{Installer,FilesHelper,Tunnel,Readings}.java tests/*.java
+javac -Xlint:-options --release 8 -encoding UTF-8 -cp "$classpath" -d "$work" src/online/j2mc/acloud/{Installer,FilesHelper,Tunnel,Readings,BedrockTunnel,Crossplay}.java tests/*.java
 java -cp "$classpath" online.j2mc.acloud.ReadingsTest
+java -cp "$classpath" online.j2mc.acloud.CrossplayTest "$work/profiles"
 java -cp "$classpath" online.j2mc.acloud.PluginTest "$work/test-world"
 node tests/tunnel.mjs "$classpath"
 if [[ ${1:-} == --runtime ]]; then

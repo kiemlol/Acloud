@@ -20,7 +20,8 @@ public final class MainActivity extends Panel {
     private static final String[] tabs={"Tổng quan","Console","Plugin","Cấu hình"};
     private static final int[] icons={R.drawable.ic_grid,R.drawable.ic_terminal,R.drawable.ic_plug,R.drawable.ic_sliders};
     private ScrollView scroll, terminal;
-    private TextView title,state,host,output;
+    private TextView title,state,host,output,bedrockHost;
+    private ImageButton copyBedrock;
     private Button start,selector;
     private ImageButton create,copy;
     private SharedPreferences prefs;
@@ -82,6 +83,7 @@ public final class MainActivity extends Panel {
     private String key(String option) { return id+"."+option; }
     private String name() { return prefs.getString(key("name"),"myserver"); }
     private int value(String k,int fallback) { return prefs.getInt(key(k),fallback); }
+    private boolean crossplay() { return prefs.getBoolean(key("bedrock"),false); }
     private boolean locked() { return busy.get() || editing; }
     private int ram() { return value("ram",total>=5600?1536:1024); }
     private int cores() { return Math.min(cpu,value("cores",Math.min(cpu,2))); }
@@ -172,10 +174,18 @@ public final class MainActivity extends Panel {
                 state.setBackground(shape(running?0xff153a37:locked()||warning?0xff493443:0xed323144,20,0x15ffffff));
             }
             String addr=address;
-            host.setText(addr.isEmpty()?"Có sau khi khởi động":addr);
+            host.setText((crossplay()?"Java · ":"")+(addr.isEmpty()?"Có sau khi khởi động":addr));
             host.setTextColor(addr.isEmpty()?DIM:0xffd0bbff);
             host.setTypeface(addr.isEmpty()?Typeface.DEFAULT:Typeface.MONOSPACE);
             enable(copy,!addr.isEmpty());
+            if (bedrockHost!=null) {
+                String bed=bedrockAddress;
+                boolean local=bed.startsWith("127.0.0.1:");
+                String message=live?"Đang nối relay…":"Có sau khi khởi động";
+                if (!bed.isEmpty()) message=bed.replace(":", "  ·  Cổng ")+(local?" (trên máy)":"");
+                bedrockHost.setText("Bedrock · "+message);
+                enable(copyBedrock,!bed.isEmpty());
+            }
             enable(start,!editing && (!busy.get() || instance!=null && !instance.stopping));
             updateMetrics(live);
         }
@@ -263,6 +273,22 @@ public final class MainActivity extends Panel {
             toast("Đã sao chép địa chỉ.");
         });
         row.addView(copy); rule(panel); add(panel,row,0);
+        bedrockHost=null;
+        if (crossplay()) {
+            LinearLayout bed=box(true);
+            bed.setPadding(dp(13),dp(5),dp(6),dp(5));
+            bed.addView(icon(R.drawable.ic_server,MINT,19));
+            bedrockHost=label("",13,MINT,false);
+            bedrockHost.setTextIsSelectable(true); grow(bed,bedrockHost,8);
+            copyBedrock=action(R.drawable.ic_copy,"Sao chép địa chỉ Bedrock",MINT,()->{
+                String addr=bedrockAddress;
+                if (addr.isEmpty()) return;
+                getSystemService(ClipboardManager.class).setPrimaryClip(
+                    ClipData.newPlainText("Minecraft Bedrock",addr.split(":",2)[0]));
+                toast("Đã chép tên máy chủ. Nhập riêng cổng "+addr.split(":",2)[1]+" trong Bedrock.");
+            });
+            bed.addView(copyBedrock); rule(panel); add(panel,bed,0);
+        }
         threads=new Metric(R.drawable.ic_cpu,CYAN,"CPU đã chọn",true);
         threads.set(String.valueOf(cores())," / "+cpu+" luồng",cores()/(double)cpu);
         heap=new Metric(R.drawable.ic_ram,0xffa992ff,"RAM đang dùng",true);
@@ -313,7 +339,7 @@ public final class MainActivity extends Panel {
             startForegroundService(new Intent(this,ServerService.class).putExtra("id",id).putExtra("name",name())
                 .putExtra("public",account!=null).putExtra("eula",prefs.getBoolean("eula-1.21.4",false))
                 .putExtra("ram",ram()).putExtra("cores",cores()).putExtra("players",value("players",6))
-                .putExtra("view",value("view",4)));
+                .putExtra("bedrock",crossplay()).putExtra("view",value("view",4)));
         } catch(Exception e) { busy.set(false); error(e); }
         draw(0);
     }
@@ -544,6 +570,28 @@ public final class MainActivity extends Panel {
         add(form,field,6);
     }
     private void settings() {
+        LinearLayout mode=card(), row=box(true);
+        heading(row,R.drawable.ic_globe,"Java + Bedrock");
+        Switch toggle=new Switch(this);
+        toggle.setContentDescription("Chơi chung Java và Bedrock");
+        toggle.setChecked(crossplay());
+        toggle.setEnabled(!locked());
+        toggle.setMinimumHeight(dp(40));
+        row.addView(toggle); add(mode,row,0);
+        TextView details=label("",13,DIM,false);
+        add(mode,details,7);
+        Runnable explain=()->details.setText(!toggle.isChecked()
+            ?"Chỉ Java. Bật để chơi chung thế giới với Bedrock. Lần đầu cần tải ViaVersion."
+            :"Bedrock cần đăng nhập Xbox. "+(account==null?"Đăng nhập Acloud trước khi chạy để cấp cổng công khai."
+                :account.bedrock?"Xem địa chỉ và cổng riêng trên trang Tổng quan khi máy chủ chạy."
+                :"Relay chưa bật cổng Bedrock. Chỉ hỗ trợ Bedrock trên thiết bị này.")
+                +" Dùng thêm RAM ngoài heap Java. Hãy tắt Geyser, Floodgate và ViaVersion tự cài.");
+        toggle.setOnCheckedChangeListener((v,on)->{
+            if (locked()) return;
+            prefs.edit().putBoolean(key("bedrock"),on).apply();
+            explain.run();
+        });
+        explain.run();
         LinearLayout form=card();
         LinearLayout line=box(true);
         heading(line,R.drawable.ic_server,name());

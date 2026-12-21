@@ -15,6 +15,7 @@ while read -r name uri hash; do
   [[ -f $file ]] || curl -fsSL --retry 3 "https://repo.maven.apache.org/maven2/$uri" -o "$file"
   echo "$hash  $file" | sha256sum -c -
 done < dependencies.lock
+bash native/build-cross.sh "$tmp/assets"
 bash metrics/build.sh "$tmp"
 cp assets/runtime.lock "$tmp/assets/"
 cp ../LICENSE "$tmp/assets/LICENSE"
@@ -32,7 +33,7 @@ javac -encoding UTF-8 -Xlint:-options -source 8 -target 8 -bootclasspath "$sdk:$
 (cd "$tmp/classes"; zip -q -r "$tmp/classes.jar" .)
 "$bt/d8" --release --min-api 28 --lib "$sdk" --output "$tmp/dex" "$tmp/classes.jar" "$out"/deps/*.jar
 (cd "$tmp/dex"; zip -q "$tmp/unsigned.apk" classes*.dex)
-(cd "$out"; zip -q "$tmp/unsigned.apk" lib/arm64-v8a/libacloud.so)
+(cd "$out"; zip -q "$tmp/unsigned.apk" lib/arm64-v8a/libacloud.so lib/arm64-v8a/libcross.so)
 "$bt/zipalign" -P 16 -f 4 "$tmp/unsigned.apk" "$tmp/aligned.apk"
 if [[ -z ${KEYSTORE:-} ]]; then
   KEYSTORE="$out/local.jks"

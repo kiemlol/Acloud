@@ -16,6 +16,11 @@ public final class ServerService extends Service {
     static final AtomicBoolean busy=new AtomicBoolean();
     static volatile String status="Đã dừng", address="";
     static volatile long since, sampledAt;
+    static volatile String bedrockAddress="";
+    static volatile boolean bedrockEnabled;
+    private Crossplay cross;
+    private volatile boolean proxyFailed;
+    private volatile BedrockTunnel bedrock;
     static volatile Readings readings;
     static Readings currentReadings() {
         return SystemClock.elapsedRealtime()-sampledAt < 12000 ? readings : null;
@@ -71,6 +76,8 @@ public final class ServerService extends Service {
         instance=this;
         busy.set(true);
         stopping=false;
+        bedrockEnabled=intent.getBooleanExtra("bedrock",false);
+        bedrockAddress="";
         status="Đang chuẩn bị";
         address="";
         getSystemService(NotificationManager.class).createNotificationChannel(
@@ -110,7 +117,23 @@ public final class ServerService extends Service {
                     "-Djava.awt.headless=true","-Dfile.encoding=UTF-8","-Djava.net.preferIPv4Stack=true",
                     "-Dio.netty.transport.noNative=true","-Djna.boot.library.path="+home+"/lib",
                     "-jar","paper.jar","--nogui","--nojline","--host","127.0.0.1",
-                    "--port",Integer.toString(PORT),"--online-mode","true","--add-plugin",dashboard.getAbsolutePath());
+                    "--add-plugin",dashboard.getAbsolutePath());
+                if (bedrockEnabled) {
+                    Crossplay.checkPlugins(world);
+                    File via=installer.viaVersion(root);
+                    cross=new Crossplay(new File(root,"crossplay/"+id));
+                    cross.configure(world,name,intent.getIntExtra("players",6),intent.getIntExtra("view",4),
+                        cores,via,builder.command());
+                    if (stopping) return;
+                    phase("Đang mở cổng Bedrock");
+                    cross.start(new File(getApplicationInfo().nativeLibraryDir,"libcross.so"),ServerService::log,()->{
+                        if (stopping) return;
+                        log("Bộ chuyển đổi Bedrock đã thoát. Đang dừng Paper để bảo vệ thế giới.");
+                        proxyFailed=true;
+                        stopServer();
+                    });
+                } else Collections.addAll(builder.command(),"--port",Integer.toString(PORT),"--online-mode","true");
+                if (stopping) return;
                 builder.directory(world).redirectErrorStream(true);
                 Map<String,String> env=builder.environment();
                 env.put("LD_LIBRARY_PATH",home+"/lib/server:"+home+"/lib");
@@ -132,6 +155,12 @@ public final class ServerService extends Service {
                         if (!stopping && since==0 && line.contains("Done (") && line.contains("For help")) {
                             since=SystemClock.elapsedRealtime();
                             address="127.0.0.1:"+PORT;
+                            if (bedrockEnabled) {
+                                bedrockAddress="127.0.0.1:"+Crossplay.UDP;
+                                log("Bedrock trên thiết bị · "+bedrockAddress);
+                                if (account!=null && !account.bedrock)
+                                    log("Relay chưa bật Bedrock. Chỉ có thể kết nối Bedrock trên thiết bị.");
+                            }
                             phase("Đang chạy");
                             if (intent.getBooleanExtra("public",false)) connect(id,account);
                         }
@@ -146,11 +175,14 @@ public final class ServerService extends Service {
             stopping=true;
             disconnect();
             if (javaProcess!=null && javaProcess.isAlive()) javaProcess.destroy();
-            boolean error=failed;
+            if (cross!=null) cross.close();
+            boolean error=failed || proxyFailed;
             new Handler(Looper.getMainLooper()).post(()->{
                 if (wake.isHeld()) wake.release();
                 status=error ? "Lỗi · xem Console" : "Đã dừng";
                 address="";
+                bedrockAddress="";
+                bedrockEnabled=false;
                 since=0;
                 readings=null;
                 stopForeground(STOP_FOREGROUND_REMOVE);
@@ -173,8 +205,10 @@ public final class ServerService extends Service {
                             address=host;
                             phase("Đang chạy");
                             log("Địa chỉ Java · "+host);
+                            if (bedrockEnabled && session.bedrock) openBedrock(session,host);
                         });
                     } catch(Exception e) {
+                        closeBedrock();
                         if (stopping) return;
                         address="127.0.0.1:"+PORT;
                         phase("Đang nối lại relay");
@@ -187,7 +221,25 @@ public final class ServerService extends Service {
         },"relay");
         connector.start();
     }
+    private synchronized void openBedrock(Account session,String host) {
+        if (stopping) return;
+        bedrockAddress="";
+        String domain=host.split(":",2)[0];
+        bedrock=new BedrockTunnel(Account.HTTP,session.socket,host,Crossplay.UDP,port->{
+            if (stopping || !host.equals(address)) return;
+            bedrockAddress=port==0?"":domain+":"+port;
+            log(port==0?"Đang kết nối lại cổng Bedrock…":"Địa chỉ Bedrock · "+bedrockAddress);
+        });
+        bedrock.start();
+    }
+    private synchronized void closeBedrock() {
+        if (bedrock==null) return;
+        bedrock.close();
+        bedrock=null;
+        bedrockAddress="";
+    }
     private void disconnect() {
+        closeBedrock();
         if (connector!=null) connector.interrupt();
         if (relay!=null) relay.close();
     }

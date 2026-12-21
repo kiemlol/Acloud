@@ -12,9 +12,11 @@ final class Account {
         .pingInterval(20,TimeUnit.SECONDS).build();
     final String user, pin;
     final Request socket;
+    final boolean bedrock;
     private final String cookie;
 
-    private Account(String user,String pin,String cookie) {
+    private Account(String user,String pin,String cookie,boolean bedrock) {
+        this.bedrock=bedrock;
         this.user=user;
         this.pin=pin;
         this.cookie=cookie;
@@ -38,7 +40,7 @@ final class Account {
             String pin=config.getString("fingerprint");
             if (!username.equals(config.getString("user")) || !pin.matches("[a-f0-9]{64}"))
                 throw new IOException("Cấu hình relay không hợp lệ.");
-            return new Account(username,pin,cookie);
+            return new Account(username,pin,cookie,config.optBoolean("bedrock",false));
         }
     }
     void logout() throws IOException {

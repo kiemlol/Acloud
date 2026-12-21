@@ -18,6 +18,7 @@ public class TunnelTest {
                 String host=address.get(15,TimeUnit.SECONDS);
                 if (!host.startsWith("smile.play.example.org:")) throw new AssertionError(host);
                 System.out.println(host);
+                BedrockTest.run(http,request,host);
                 game.setSoTimeout(6000);
                 try (Socket player=new Socket("127.0.0.1",Integer.parseInt(host.split(":")[1]))) {
                     player.setSoTimeout(6000);
