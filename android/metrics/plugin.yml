@@ -1,0 +1,5 @@
+name: AcloudDashboard
+version: '1.0'
+api-version: '1.21'
+main: online.j2mc.dashboard.Dashboard
+description: Local heap, player count and TPS sampling for Acloud Android

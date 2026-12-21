@@ -1,10 +1,19 @@
-# Acloud Android 0.1.0 alpha
+# Acloud Android 0.2.0 alpha
 
-Screenshots from an Android emulator. CPU and memory values reflect the emulator.
+Screenshots from an Android 9 emulator with the server stopped. Hardware
+values reflect the emulator.
 
 ## Server overview
 
 ![Tổng quan](overview.png)
+
+## Navigation
+
+![Trình đơn](navigation.png)
+
+## Console
+
+![Console](console.png)
 
 ## Plugin installation
 

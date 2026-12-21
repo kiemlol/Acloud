@@ -8,7 +8,6 @@ import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.*;
 import android.provider.OpenableColumns;
-import android.text.InputType;
 import android.view.*;
 import android.widget.*;
 import java.io.*;
@@ -16,78 +15,66 @@ import java.nio.file.Files;
 import java.util.*;
 import static online.j2mc.acloud.ServerService.*;
 
-public final class MainActivity extends Activity {
-    private static final int BG=0xff101116, CARD=0xff1b1c25, TEXT=0xfff5f4fc, DIM=0xffabaec1,
-        ACCENT=0xff8158eb, LILAC=0xffc6b0ff, MINT=0xff69e7c2, RED=0xffffa4b6;
+public final class MainActivity extends Panel {
     private final Handler clock=new Handler(Looper.getMainLooper());
     private static final String[] tabs={"Tổng quan","Console","Plugin","Cấu hình"};
-    private final Button[] navigation=new Button[4];
-    private LinearLayout body;
+    private static final int[] icons={R.drawable.ic_grid,R.drawable.ic_terminal,R.drawable.ic_plug,R.drawable.ic_sliders};
     private ScrollView scroll, terminal;
-    private TextView state,host,time,output,available;
-    private Button start,selector,copy;
+    private TextView title,state,host,output;
+    private Button start,selector;
+    private ImageButton create,copy;
     private SharedPreferences prefs;
     private int tab, lastLog=-1;
     private String id;
     private static volatile boolean editing;
     private boolean wasBusy, wasEditing;
     private int cpu, total;
-    private int dp(int value) { return Math.round(value*getResources().getDisplayMetrics().density); }
-    private GradientDrawable shape(int color,int radius) {
-        GradientDrawable d=new GradientDrawable();
-        d.setColor(color); d.setCornerRadius(dp(radius));
-        return d;
+    private Metric threads,heap,disk,tps,players,timer;
+    private long storageAt;
+    private String lastState;
+    private void menu() {
+        Dialog dialog=new Dialog(this,android.R.style.Theme_Material_NoActionBar);
+        LinearLayout panel=box(false); pad(panel,16,22);
+        panel.setBackgroundColor(0xff15161d);
+        LinearLayout brand=box(true);
+        ImageView logo=new ImageView(this); logo.setImageResource(R.drawable.ic_launcher);
+        brand.addView(logo,dp(36),dp(36));
+        grow(brand,label("Acloud",24,TEXT,true),9);
+        brand.addView(action(R.drawable.ic_menu,"Đóng trình đơn",DIM,dialog::dismiss));
+        add(panel,brand,0);
+        for (int page:new int[]{0,1,3,2}) {
+            if (page==0 || page==3) {
+                TextView group=label(page==0?"MÁY CHỦ":"QUẢN LÝ",11,DIM,true);
+                group.setLetterSpacing(0.12f); pad(group,12,6); add(panel,group,22);
+            }
+            boolean selected=tab==page;
+            Button item=button(tabs[page],0,()->{dialog.dismiss();draw(page);});
+            item.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
+            int color=selected?LILAC:0xffc0c1d2;
+            item.setTextColor(color); decorate(item,icons[page],color);
+            item.setCompoundDrawablePadding(dp(13));
+            if (selected) style(item,0xff302747,10,0xff40315f);
+            add(panel,item,5);
+        }
+        TextView profile=label(account==null?"Trên thiết bị này":account.user,14,TEXT,true);
+        decorate(profile,R.drawable.ic_server,LILAC); add(panel,profile,42);
+        add(panel,label("panel.j2mc.online",12,DIM,false),7);
+        if (!locked()) add(panel,button(account==null?"Đăng nhập Acloud":"Đăng xuất",SOFT,()->{
+            dialog.dismiss(); if (account==null) login(); else logout();
+        }),14);
+        ScrollView list=new ScrollView(this); list.addView(panel);
+        dialog.setContentView(list);
+        Window w=dialog.getWindow();
+        w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0xff15161d));
+        w.setGravity(Gravity.LEFT);
+        w.setLayout(dp(Math.min(288,width()-42)),-1);
+        w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+        w.setDimAmount(0.58f); dialog.setCanceledOnTouchOutside(true);
+        dialog.show();
     }
-    private LinearLayout box(boolean horizontal) {
-        LinearLayout layout=new LinearLayout(this);
-        layout.setOrientation(horizontal?LinearLayout.HORIZONTAL:LinearLayout.VERTICAL);
-        if (horizontal) layout.setGravity(Gravity.CENTER_VERTICAL);
-        return layout;
+    @Override public void onBackPressed() {
+        if (tab!=0) draw(0); else super.onBackPressed();
     }
-    private void add(LinearLayout parent, View view,int top) {
-        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);
-        p.topMargin=dp(top);
-        parent.addView(view,p);
-    }
-    private void grow(LinearLayout parent,View child,int gap) {
-        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1);
-        p.leftMargin=dp(gap);
-        parent.addView(child,p);
-    }
-    private TextView label(String value,int size,int color,boolean bold) {
-        TextView v=new TextView(this);
-        v.setText(value);
-        v.setTextSize(size); v.setTextColor(color); v.setIncludeFontPadding(false);
-        v.setLineSpacing(dp(3),1);
-        if (bold) v.setTypeface(Typeface.DEFAULT_BOLD);
-        return v;
-    }
-    private Button button(String text,int color,Runnable action) {
-        Button b=new Button(this);
-        b.setAllCaps(false); b.setText(text); b.setTextSize(14); b.setTextColor(TEXT);
-        b.setTypeface(Typeface.DEFAULT_BOLD);
-        b.setMinWidth(0); b.setMinimumWidth(0); b.setPadding(dp(10),dp(10),dp(10),dp(10));
-        b.setMinHeight(dp(46));
-        b.setBackground(shape(color,12));
-        b.setOnClickListener(v->action.run());
-        return b;
-    }
-    private EditText field(String hint,boolean password) {
-        EditText input=new EditText(this);
-        input.setSingleLine(); input.setHint(hint); input.setTextColor(TEXT); input.setTextSize(15);
-        input.setInputType(InputType.TYPE_CLASS_TEXT|(password ? InputType.TYPE_TEXT_VARIATION_PASSWORD :
-            InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS));
-        return input;
-    }
-    private LinearLayout card() {
-        LinearLayout c=box(false);
-        c.setBackground(shape(CARD,17));
-        c.setPadding(dp(17),dp(17),dp(17),dp(17));
-        add(body,c,14);
-        return c;
-    }
-    private void tip(LinearLayout parent,String text) { add(parent,label(text,13,DIM,false),10); }
-    private void toast(String text) { Toast.makeText(this,text,Toast.LENGTH_LONG).show(); }
     private void error(Exception e) {
         log(e.toString());
         toast(e.getMessage()==null?"Xem Console để biết thêm.":e.getMessage());
@@ -114,29 +101,25 @@ public final class MainActivity extends Activity {
             return i.consumeSystemWindowInsets();
         });
         LinearLayout top=box(true);
-        top.setPadding(dp(14),dp(10),dp(14),dp(10));
-        ImageView logo=new ImageView(this); logo.setImageResource(R.drawable.ic_launcher);
-        top.addView(logo,dp(36),dp(36));
-        grow(top,label("Acloud",21,TEXT,true),8);
-        selector=button("Máy chủ  ▾",CARD,this::selectServer);
-        top.addView(selector);
+        top.setPadding(dp(6),dp(12),dp(14),dp(12));
+        top.addView(action(R.drawable.ic_menu,"Mở trình đơn",DIM,this::menu));
+        title=label("",width()<=400?17:19,TEXT,true);
+        single(title); grow(top,title,4);
+        selector=button("",CARD,this::selectServer);
+        single(selector); selector.setMaxWidth(dp(Math.max(86,width()/3)));
+        selector.setTextSize(13); selector.setTextColor(0xffdcddea);
+        selector.setCompoundDrawables(null,null,glyph(R.drawable.ic_down,DIM,18),null);
+        selector.setCompoundDrawablePadding(dp(6));
+        inline(top,selector,5);
+        create=action(R.drawable.ic_plus,"Tạo máy chủ",TEXT,()->rename(true));
+        style(create,SOFT,9,0xff353640); create.setMinimumHeight(dp(44));
+        inline(top,create,8);
         add(root,top,0);
         body=box(false);
-        body.setPadding(dp(16),dp(8),dp(16),dp(25));
+        body.setPadding(dp(14),0,dp(14),dp(25));
         scroll=new ScrollView(this);
         scroll.addView(body);
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-        LinearLayout nav=box(true);
-        nav.setBackgroundColor(0xff171821);
-        nav.setPadding(dp(5),dp(8),dp(5),dp(9));
-        for (int i=0;i<tabs.length;i++) {
-            int page=i;
-            Button item=button(tabs[i],0,()->draw(page));
-            item.setTextSize(12); item.setPadding(dp(2),dp(8),dp(2),dp(8));
-            navigation[i]=item;
-            grow(nav,item,1);
-        }
-        add(root,nav,0);
         setContentView(root);
         draw(saved==null?0:saved.getInt("tab"));
     }
@@ -155,13 +138,10 @@ public final class MainActivity extends Activity {
         wasBusy=busy.get();
         wasEditing=editing;
         body.removeAllViews();
-        for (int i=0;i<tabs.length;i++) {
-            navigation[i].setBackground(shape(page==i?0xff382c59:0,12));
-            navigation[i].setTextColor(page==i?LILAC:DIM);
-        }
-        selector.setEnabled(!locked());
-        selector.setAlpha(locked()?0.55f:1f);
-        add(body,label(tabs[page],25,TEXT,true),6);
+        lastState=null;
+        title.setText(tabs[page]);
+        selector.setText(name());
+        enable(selector,!locked()); enable(create,!locked());
         if (page==0) home();
         if (page==1) consolePage();
         if (page==2) pluginPage();
@@ -179,60 +159,126 @@ public final class MainActivity extends Activity {
         return String.format(Locale.ROOT,"%02d:%02d:%02d",n/3600,n/60%60,n%60);
     }
     private void update() {
+        enable(selector,!locked()); enable(create,!locked());
         if (tab==0) {
-            state.setText("●  "+status);
-            state.setTextColor(since!=0?MINT:busy.get()?0xffffd799:TEXT);
-            host.setText(address.isEmpty()?"Có địa chỉ sau khi khởi động":address);
-            copy.setEnabled(!address.isEmpty());
-            start.setEnabled(!editing && (!busy.get() || instance!=null && !instance.stopping));
-            time.setText(elapsed());
-            available.setText((memory().availMem>>20)+" MiB khả dụng trên thiết bị");
-        } else if (tab==1 && lastLog!=logVersion) {
+            boolean live=since!=0;
+            String shown=editing?"Đang xử lý":status;
+            if (!shown.equals(lastState)) {
+                lastState=shown;
+                boolean warning=shown.startsWith("Lỗi") || shown.contains("nối lại") || shown.contains("dừng") && locked();
+                boolean running=live && !warning;
+                state.setText("●  "+shown);
+                state.setTextColor(running?0xff6aecc6:locked()||warning?0xffffcf8f:0xffd5d6e2);
+                state.setBackground(shape(running?0xff153a37:locked()||warning?0xff493443:0xed323144,20,0x15ffffff));
+            }
+            String addr=address;
+            host.setText(addr.isEmpty()?"Có sau khi khởi động":addr);
+            host.setTextColor(addr.isEmpty()?DIM:0xffd0bbff);
+            host.setTypeface(addr.isEmpty()?Typeface.DEFAULT:Typeface.MONOSPACE);
+            enable(copy,!addr.isEmpty());
+            enable(start,!editing && (!busy.get() || instance!=null && !instance.stopping));
+            updateMetrics(live);
+        }
+        if ((tab==0 || tab==1) && lastLog!=logVersion) {
             lastLog=logVersion;
             String lines=console();
-            output.setText(lines.isEmpty()?"Chưa có nhật ký.":lines);
-            terminal.post(()->terminal.fullScroll(View.FOCUS_DOWN));
+            boolean atEnd=!terminal.canScrollVertically(1);
+            output.setText(lines.isEmpty()?"Đã chọn "+name()+".\nSẵn sàng khởi động trên thiết bị này.":lines);
+            if (atEnd) {
+                ScrollView current=terminal;
+                current.post(()->current.scrollTo(0,current.getChildAt(0).getHeight()));
+            }
+        }
+    }
+    private void updateMetrics(boolean live) {
+        Readings sample=currentReadings();
+        String unknown=live?"—":"0";
+        int cap=value("players",6);
+        heap.set(sample==null?unknown:String.valueOf(sample.heap)," / "+ram()+" MiB",
+            sample==null?0:sample.heap/(double)ram());
+        players.set(sample==null?unknown:String.valueOf(sample.players)," / "+cap,
+            sample==null?0:sample.players/(double)cap);
+        tps.set(sample==null?"—":String.format(Locale.ROOT,"%.1f",sample.tps),
+            " / 20",sample==null?0:sample.tps/20);
+        timer.set(elapsed(),"",0);
+        timer.caption.setText(live?"Từ "+android.text.format.DateFormat.format("HH:mm:ss",
+            System.currentTimeMillis()-SystemClock.elapsedRealtime()+since):"Chưa hoạt động");
+        long now=SystemClock.elapsedRealtime();
+        if (now>=storageAt) {
+            storageAt=now+15000;
+            File f=getFilesDir();
+            long size=f.getTotalSpace(),used=size-f.getUsableSpace();
+            double gib=1073741824.0;
+            disk.set(size==0?"—":String.format(Locale.ROOT,"%.1f",used/gib),
+                String.format(Locale.ROOT," GiB / %.1f GiB",size/gib),size==0?0:used/(double)size);
         }
     }
     private void home() {
-        LinearLayout hero=card();
-        GradientDrawable bg=new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-            new int[]{0xff3a3063,0xff28243f,0xff212030});
-        bg.setCornerRadius(dp(17)); hero.setBackground(bg);
-        state=label("",14,TEXT,true); add(hero,state,0);
-        add(hero,label(name(),26,TEXT,true),18);
-        add(hero,label("Paper 1.21.4  ·  Java 21  ·  ARM64",14,0xffded8f6,false),7);
-        start=button(busy.get()?"Dừng máy chủ":"Khởi động",busy.get()?0xff783748:ACCENT,()->{
+        LinearLayout panel=surface(); add(body,panel,0);
+        LinearLayout hero=box(false); hero.setBackground(landscape()); pad(hero,width()<355?12:18,18);
+        add(panel,hero,0);
+        state=label("",12,TEXT,true); pad(state,12,6);
+        hero.addView(state,-2,-2);
+        LinearLayout nameRow=box(true);
+        TextView server=label(name(),24,TEXT,true); single(server);
+        server.setMaxWidth(dp((int)(width()*0.65)));
+        nameRow.addView(server);
+        ImageButton edit=action(R.drawable.ic_edit,"Đổi tên",0xffcbc5e3,()->rename(false));
+        enable(edit,!locked()); nameRow.addView(edit);
+        add(hero,nameRow,6);
+        LinearLayout version=box(true);
+        View block=new View(this);
+        GradientDrawable grass=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+            new int[]{0xff89cd67,0xff89cd67,0xff52893d,0xffaf714d,0xffaf714d,0xffaf714d,0xff5c3829});
+        grass.setCornerRadius(dp(3)); block.setBackground(grass);
+        version.addView(block,dp(16),dp(16));
+        inline(version,label("Minecraft Java",13,0xffeee9ff,false),7);
+        TextView build=label("Paper 1.21.4",12,TEXT,false);
+        build.setBackground(shape(0x22ffffff,5,0)); pad(build,6,2); inline(version,build,7);
+        add(hero,version,2);
+        add(hero,label(cores()+" luồng CPU · "+ram()+" MiB RAM",12,0xffe5dff9,false),5);
+        LinearLayout actions=box(true);
+        boolean active=busy.get();
+        start=button(active?"Dừng":"Khởi động",active?0xff472532:ACCENT,()->{
             if (busy.get()) {
                 if (instance!=null) instance.stopServer();
             } else launch();
         });
-        add(hero,start,20);
-        LinearLayout row=box(true);
-        host=label("",13,LILAC,true); host.setTextIsSelectable(true);
-        grow(row,host,0);
-        copy=button("Chép",0xff403959,()->{
+        if (active) { style(start,0xff472532,9,0xff67313e); start.setTextColor(RED); }
+        decorate(start,active?R.drawable.ic_stop:R.drawable.ic_play,active?RED:TEXT);
+        Button settings=button(active?"Console":"Cấu hình",0xb636334b,()->draw(active?1:3));
+        style(settings,0xbb373346,9,0x46ffffff);
+        decorate(settings,active?R.drawable.ic_terminal:R.drawable.ic_gear,TEXT);
+        for (Button b:new Button[]{start,settings}) {
+            b.setTextSize(13); pad(b,width()<360?8:12,8);
+            inline(actions,b,b==start?0:8);
+        }
+        add(hero,actions,20);
+        LinearLayout row=box(true); row.setPadding(dp(13),dp(5),dp(6),dp(5));
+        row.addView(icon(R.drawable.ic_globe,DIM,19));
+        host=label("",13,LILAC,false); host.setTextIsSelectable(true);
+        grow(row,host,8);
+        copy=action(R.drawable.ic_copy,"Sao chép địa chỉ",0xffd5cdff,()->{
             getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("Minecraft",address));
             toast("Đã sao chép địa chỉ.");
         });
-        row.addView(copy); add(hero,row,12);
-        LinearLayout stats=card();
-        LinearLayout pair=box(true);
-        grow(pair,label("CPU đã chọn",13,DIM,false),0); grow(pair,label("Heap Java tối đa",13,DIM,false),6);
-        add(stats,pair,0);
-        pair=box(true);
-        grow(pair,label(cores()+" / "+cpu+" luồng",17,MINT,true),0);
-        grow(pair,label(ram()+" MiB",17,LILAC,true),6);
-        add(stats,pair,6);
-        available=label("",13,DIM,false); add(stats,available,12);
-        LinearLayout timer=box(true);
-        grow(timer,label("Thời gian chạy",14,DIM,false),0);
-        time=label("",16,TEXT,true); timer.addView(time); add(stats,timer,15);
-        LinearLayout connection=card();
-        add(connection,label(account==null?"Chơi trên thiết bị":"Relay · "+account.user,16,TEXT,true),0);
-        tip(connection,account==null?"Đăng nhập panel để chia sẻ máy chủ qua play.j2mc.online.":"Máy chủ dùng địa chỉ relay riêng. Tên đã đặt trên web có thể được thêm số.");
-        if (!locked()) add(connection,button(account==null?"Đăng nhập Acloud":"Đăng xuất",0xff343043,
+        row.addView(copy); rule(panel); add(panel,row,0);
+        threads=new Metric(R.drawable.ic_cpu,CYAN,"CPU đã chọn",true);
+        threads.set(String.valueOf(cores())," / "+cpu+" luồng",cores()/(double)cpu);
+        heap=new Metric(R.drawable.ic_ram,0xffa992ff,"RAM đang dùng",true);
+        disk=new Metric(R.drawable.ic_disk,PINK,"Lưu trữ chung",true);
+        tps=new Metric(R.drawable.ic_pulse,MINT,"Hiệu suất TPS",true);
+        players=new Metric(R.drawable.ic_users,BLUE,"Người chơi",true);
+        timer=new Metric(R.drawable.ic_clock,GOLD,"Thời gian chạy",false);
+        pair(threads,heap); pair(disk,tps); pair(players,timer); storageAt=0;
+        consolePage();
+        LinearLayout connection=card(), line=box(true);
+        heading(line,R.drawable.ic_globe,account==null?"Chơi trên thiết bị":"Relay · "+account.user);
+        add(connection,line,0);
+        tip(connection,account==null?"Đăng nhập trước khi khởi động để chia sẻ máy chủ qua play.j2mc.online.":"Máy chủ dùng địa chỉ relay riêng. Tên trùng được thêm số ở cuối.");
+        if (!locked()) add(connection,button(account==null?"Đăng nhập Acloud":"Đăng xuất",SOFT,
             ()->{ if (account==null) login(); else logout(); }),14);
+        tip(body,"RAM hiển thị phần heap của Java. Lưu trữ chung tính cả dữ liệu khác trên thiết bị.");
         tip(body,"Android có thể dừng máy chủ khi quá nóng hoặc thiếu RAM. Hãy dừng máy chủ trước khi đóng ứng dụng.");
     }
     private void launch() {
@@ -272,19 +318,36 @@ public final class MainActivity extends Activity {
         draw(0);
     }
     private void consolePage() {
-        tip(body,name()+" · Paper 1.21.4");
+        LinearLayout panel=surface();
+        add(body,panel,tab==0?12:0);
+        LinearLayout bar=box(true);
+        bar.setPadding(dp(16),dp(4),dp(5),dp(4));
+        heading(bar,R.drawable.ic_terminal,"Console");
+        bar.addView(action(R.drawable.ic_trash,"Xóa nhật ký trên màn hình",DIM,()->{
+            synchronized(logs) { logs.setLength(0); logVersion++; }
+            update(); output.setText("");
+        }));
+        bar.addView(action(R.drawable.ic_expand,tab==0?"Mở rộng Console":"Thu nhỏ Console",DIM,()->draw(tab==0?1:0)));
+        add(panel,bar,0); rule(panel);
         terminal=new ScrollView(this);
-        terminal.setBackground(shape(0xff16171e,13));
-        terminal.setOnTouchListener((v,e)->{v.getParent().requestDisallowInterceptTouchEvent(true);return false;});
-        output=label("",12,0xffd6d5e2,false); output.setTypeface(Typeface.MONOSPACE);
-        output.setTextIsSelectable(true); output.setPadding(dp(14),dp(14),dp(14),dp(14));
+        terminal.setOnTouchListener((v,e)->{
+            if (v.canScrollVertically(1) || v.canScrollVertically(-1))
+                v.getParent().requestDisallowInterceptTouchEvent(true);
+            return false;
+        });
+        output=label("",12,0xffc7c6d7,false); output.setTypeface(Typeface.MONOSPACE);
+        output.setTextIsSelectable(true); pad(output,15,12);
         terminal.addView(output);
-        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,Math.max(dp(230),(int)(getResources().getDisplayMetrics().heightPixels*0.50)));
-        p.topMargin=dp(14);
-        body.addView(terminal,p);
+        int height=getResources().getConfiguration().screenHeightDp;
+        panel.addView(terminal,-1,dp(tab==0?185:Math.max(220,height-242)));
         lastLog=-1;
+        rule(panel);
         LinearLayout row=box(true);
-        EditText input=field("Nhập lệnh, ví dụ list",false);
+        row.setPadding(dp(12),dp(4),dp(6),dp(4));
+        row.addView(icon(R.drawable.ic_right,LILAC,18));
+        EditText input=field("Nhập lệnh máy chủ…",false);
+        input.setBackground(null); pad(input,7,8);
+        input.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEND);
         grow(row,input,0);
         Runnable send=()->{
             String cmd=input.getText().toString().trim().replaceFirst("^/","");
@@ -293,31 +356,37 @@ public final class MainActivity extends Activity {
             instance.send(cmd); input.setText("");
         };
         input.setOnEditorActionListener((v,a,e)->{send.run();return true;});
-        row.addView(button("Gửi",ACCENT,send)); add(body,row,12);
+        row.addView(action(R.drawable.ic_send,"Gửi lệnh",LILAC,send)); add(panel,row,0);
     }
     private void pluginPage() {
-        tip(body,name()+"  /  plugins");
-        if (!locked()) add(body,button("＋  Cài plugin từ tệp .jar",ACCENT,()->{
-            new AlertDialog.Builder(this).setTitle("Chỉ cài mã bạn tin tưởng")
-                .setMessage("Plugin Java có quyền đọc, sửa hoặc xóa dữ liệu các máy chủ trong ứng dụng và truy cập mạng. Hãy kiểm tra nguồn và phiên bản trước khi cài.")
-                .setNegativeButton("Hủy",null).setPositiveButton("Chọn tệp",(d,w)->{
-                    prefs.edit().putString("picker",id).apply();
-                    startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"),9);
-                }).show();
-        }),15);
-        tip(body,locked()?"Dừng máy chủ trước khi chỉnh sửa plugin.":"Hỗ trợ plugin Paper và Spigot tương thích 1.21.4. Tệp cài xong sẽ hiện ngay tại đây.");
         File[] files=plugins().listFiles(f->f.isFile() && f.getName().matches("(?i).+[.]jar([.]off)?"));
+        LinearLayout panel=card(), heading=box(true);
+        heading(heading,R.drawable.ic_plug,"Plugin máy chủ");
+        TextView count=label(String.valueOf(files==null?0:files.length),13,LILAC,true);
+        count.setBackground(shape(0xff302747,8,0)); pad(count,10,4);
+        heading.addView(count); add(panel,heading,0);
+        TextView path=label(name()+"  /  plugins",13,LILAC,false);
+        decorate(path,R.drawable.ic_folder,LILAC);
+        add(panel,path,14);
+        Button installer=button("Cài plugin từ tệp .jar",ACCENT,this::installPlugin);
+        decorate(installer,R.drawable.ic_upload,TEXT);
+        enable(installer,!locked()); add(panel,installer,18);
+        tip(panel,locked()?"Dừng máy chủ trước khi chỉnh sửa plugin.":"Chọn plugin Paper hoặc Spigot tương thích với 1.21.4. Tối đa 128 MiB mỗi tệp.");
         if (files==null || files.length==0) {
-            LinearLayout empty=card();
-            add(empty,label("Chưa có plugin",17,TEXT,true),0);
-            tip(empty,"Bạn có thể cài từ bộ nhớ điện thoại trước khi chạy máy chủ lần đầu.");
+            LinearLayout empty=card(); empty.setGravity(Gravity.CENTER_HORIZONTAL); pad(empty,24,30);
+            empty.addView(tile(R.drawable.ic_plug,LILAC,46));
+            TextView text=label("Chưa có plugin",17,TEXT,true);
+            text.setGravity(Gravity.CENTER); add(empty,text,14);
+            text=label("Plugin bạn cài sẽ xuất hiện ở đây. Bạn có thể bật, tắt hoặc gỡ từng tệp.",13,DIM,false);
+            text.setGravity(Gravity.CENTER); add(empty,text,8);
             return;
         }
         Arrays.sort(files,Comparator.comparing(File::getName));
         for (File file:files) {
             boolean off=file.getName().endsWith(".off");
             LinearLayout row=card();
-            add(row,label(file.getName().replaceFirst("[.]off$",""),16,TEXT,true),0);
+            TextView filename=label(file.getName().replaceFirst("[.]off$",""),15,TEXT,true);
+            decorate(filename,R.drawable.ic_document,BLUE); add(row,filename,0);
             add(row,label((off?"Đã tắt":"Đã cài")+"  ·  "+Math.max(1,file.length()/1024)+" KiB",13,off?DIM:MINT,false),6);
             if (locked()) continue;
             LinearLayout pair=box(true);
@@ -336,6 +405,15 @@ public final class MainActivity extends Activity {
                 }).show()),9);
             add(row,pair,12);
         }
+    }
+    private void installPlugin() {
+        if (locked()) return;
+            new AlertDialog.Builder(this).setTitle("Chỉ cài mã bạn tin tưởng")
+                .setMessage("Plugin Java có quyền đọc, sửa hoặc xóa dữ liệu các máy chủ trong ứng dụng và truy cập mạng. Hãy kiểm tra nguồn và phiên bản trước khi cài.")
+                .setNegativeButton("Hủy",null).setPositiveButton("Chọn tệp",(d,w)->{
+                    prefs.edit().putString("picker",id).apply();
+                    startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"),9);
+                }).show();
     }
     private interface Task { void run() throws Exception; }
     private void background(Task work) {
@@ -442,7 +520,11 @@ public final class MainActivity extends Activity {
             }).show();
     }
     private void choice(LinearLayout form,String title,String k,int initial,int min,int max,int step,String suffix) {
-        add(form,label(title,13,DIM,true),14);
+        TextView description=label(title,13,0xffd0d2de,false);
+        int icon=k.equals("cores")?R.drawable.ic_cpu:k.equals("ram")?R.drawable.ic_ram:
+            k.equals("players")?R.drawable.ic_users:R.drawable.ic_grid;
+        decorate(description,icon,k.equals("cores")?CYAN:k.equals("ram")?LILAC:k.equals("players")?BLUE:MINT);
+        add(form,description,18);
         ArrayList<String> choices=new ArrayList<>();
         for (int i=min;i<=max;i+=step) choices.add(i+suffix);
         Spinner spinner=new Spinner(this);
@@ -456,24 +538,34 @@ public final class MainActivity extends Activity {
             }
             public void onNothingSelected(AdapterView<?> a) {}
         });
-        add(form,spinner,2);
+        LinearLayout field=box(true);
+        field.setBackground(shape(INPUT,9,0xff353640));
+        grow(field,spinner,4);
+        add(form,field,6);
     }
     private void settings() {
         LinearLayout form=card();
-        add(form,label(name(),19,TEXT,true),0);
-        if (!locked()) add(form,button("Đổi tên",0xff353245,()->rename(false)),10);
+        LinearLayout line=box(true);
+        heading(line,R.drawable.ic_server,name());
+        if (!locked()) line.addView(action(R.drawable.ic_edit,"Đổi tên",DIM,()->rename(false)));
+        add(form,line,0);
+        rule(form);
         choice(form,"CPU · "+cpu+" luồng khả dụng","cores",cores(),1,cpu,1," luồng");
         choice(form,"Heap Java · RAM thiết bị "+total+" MiB","ram",ram(),768,Math.max(1024,Math.min(6144,total/2)),256," MiB");
+        tip(form,"CPU là số luồng báo cho JVM. Ngoài heap, Java còn dùng thêm RAM.");
+        form=card();
+        line=box(true); heading(line,R.drawable.ic_sliders,"Trò chơi"); add(form,line,0);
         choice(form,"Người chơi tối đa","players",value("players",6),1,32,1,"");
         choice(form,"Khoảng cách hiển thị","view",value("view",4),2,12,1," chunk");
-        tip(form,"CPU là số bộ xử lý báo cho JVM. Bộ nhớ ngoài heap dùng thêm RAM. Thay đổi được lưu riêng cho máy chủ này.");
-        tip(body,locked()?"Dừng máy chủ để chỉnh cấu hình.":"Acloud Android 0.1.0 alpha · Paper 1.21.4");
+
+        tip(body,locked()?"Dừng máy chủ để chỉnh cấu hình.":"Cấu hình được lưu tự động riêng cho máy chủ này.");
         if (!locked() && folder(this,id).isDirectory()) {
-            add(body,button("Xuất bản sao lưu ZIP",0xff353245,()->{
+            Button backup=button("Xuất bản sao lưu ZIP",SOFT,()->{
                 prefs.edit().putString("picker",id).apply();
                 startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/zip")
                     .addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,name()+"-backup.zip"),10);
-            }),15);
+            });
+            decorate(backup,R.drawable.ic_archive,LILAC); add(body,backup,15);
             tip(body,"ZIP có dữ liệu người chơi và cấu hình plugin. Hãy lưu ở nơi riêng tư.");
         }
         tip(body,"Thế giới nằm trên thiết bị này. Gỡ ứng dụng hoặc xóa dữ liệu ứng dụng sẽ xóa cả thế giới và plugin.");

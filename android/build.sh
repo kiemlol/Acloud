@@ -15,6 +15,7 @@ while read -r name uri hash; do
   [[ -f $file ]] || curl -fsSL --retry 3 "https://repo.maven.apache.org/maven2/$uri" -o "$file"
   echo "$hash  $file" | sha256sum -c -
 done < dependencies.lock
+bash metrics/build.sh "$tmp"
 cp assets/runtime.lock "$tmp/assets/"
 cp ../LICENSE "$tmp/assets/LICENSE"
 {

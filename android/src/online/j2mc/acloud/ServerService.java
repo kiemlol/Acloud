@@ -15,7 +15,11 @@ public final class ServerService extends Service {
     static final int PORT=25565;
     static final AtomicBoolean busy=new AtomicBoolean();
     static volatile String status="Đã dừng", address="";
-    static volatile long since;
+    static volatile long since, sampledAt;
+    static volatile Readings readings;
+    static Readings currentReadings() {
+        return SystemClock.elapsedRealtime()-sampledAt < 12000 ? readings : null;
+    }
     static volatile Account account;
     static volatile ServerService instance;
     static volatile int logVersion;
@@ -94,6 +98,10 @@ public final class ServerService extends Service {
                 if (stopping) return;
                 FilesHelper.configure(world,intent.getIntExtra("players",6),intent.getIntExtra("view",4));
                 FilesHelper.write(new File(world,"eula.txt"),"eula=true\n".getBytes(StandardCharsets.UTF_8));
+                File dashboard = new File(root,"dashboard.jar");
+                try (InputStream stream=getAssets().open("dashboard.jar")) {
+                    java.nio.file.Files.copy(stream,dashboard.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                }
                 int ram=intent.getIntExtra("ram",1024), cores=intent.getIntExtra("cores",2);
                 ProcessBuilder builder=new ProcessBuilder(
                     getApplicationInfo().nativeLibraryDir+"/libacloud.so",
@@ -102,7 +110,7 @@ public final class ServerService extends Service {
                     "-Djava.awt.headless=true","-Dfile.encoding=UTF-8","-Djava.net.preferIPv4Stack=true",
                     "-Dio.netty.transport.noNative=true","-Djna.boot.library.path="+home+"/lib",
                     "-jar","paper.jar","--nogui","--nojline","--host","127.0.0.1",
-                    "--port",Integer.toString(PORT),"--online-mode","true");
+                    "--port",Integer.toString(PORT),"--online-mode","true","--add-plugin",dashboard.getAbsolutePath());
                 builder.directory(world).redirectErrorStream(true);
                 Map<String,String> env=builder.environment();
                 env.put("LD_LIBRARY_PATH",home+"/lib/server:"+home+"/lib");
@@ -114,6 +122,12 @@ public final class ServerService extends Service {
                 if (stopping) javaProcess.destroy();
                 try (BufferedReader reader=new BufferedReader(new InputStreamReader(javaProcess.getInputStream(),StandardCharsets.UTF_8))) {
                     for (String line;(line=reader.readLine())!=null;) {
+                        Readings data=Readings.parse(line);
+                        if (data!=null) {
+                            readings=data;
+                            sampledAt=SystemClock.elapsedRealtime();
+                            continue;
+                        }
                         log(line);
                         if (!stopping && since==0 && line.contains("Done (") && line.contains("For help")) {
                             since=SystemClock.elapsedRealtime();
@@ -138,6 +152,7 @@ public final class ServerService extends Service {
                 status=error ? "Lỗi · xem Console" : "Đã dừng";
                 address="";
                 since=0;
+                readings=null;
                 stopForeground(STOP_FOREGROUND_REMOVE);
                 instance=null;
                 busy.set(false);

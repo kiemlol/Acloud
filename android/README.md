@@ -1,14 +1,33 @@
-# Acloud Android 0.1.0 alpha
+# Acloud Android 0.2.0 alpha
 
 A native Java dashboard and a foreground service for one Paper 1.21.4
 build 232 process at a time. The first release targets 64-bit ARM devices
 running Android 9 or newer. Allow at least 2 GiB free for installation,
 the remapping cache and a small world. Larger worlds need additional space.
 
+[See all five Android screenshots](screenshots/README.md)
+
+## Dashboard
+
+Use the top-left menu to open Console, Plugin or Cấu hình. Use the server
+selector or the plus button to switch profiles or create a server while
+stopped. The dashboard uses the same landscape (rendered from web/scene.js)
+and vector paths (from web/app.js) as the browser dashboard.
+
+The CPU card counts processors reported to Java against the available
+device count. Shared storage refers to the app's filesystem, including
+other data. AcloudDashboard is an internal Paper plugin supplied separately
+from user plugins via --add-plugin. It samples the used Java heap, online
+player count and one-minute TPS every 40 ticks on the server thread. The
+service reads these samples from the local process pipe. No samples are
+sent to the relay. Missing or stale readings show a dash while running.
+The Console trash icon clears the in-memory display only.
+
 ## Run
 
-1. Install the [signed APK](dist/Acloud-0.1.0-arm64.apk?raw=true)
-   ([SHA-256](dist/Acloud-0.1.0-arm64.apk.sha256)). Create a server via **Máy chủ** or use the default
+1. Stop the server and export a backup before upgrading. Keep the existing
+   app installed to preserve its local data. Install the [signed APK](dist/Acloud-0.2.0-arm64.apk?raw=true)
+   ([SHA-256](dist/Acloud-0.2.0-arm64.apk.sha256)). Create a server via **Máy chủ** or use the default
    server. Manage heap, processor count, player cap and distance in **Cấu hình**.
 2. For a public Java address, sign in to your existing panel.j2mc.online
    account before starting. Otherwise connect locally to 127.0.0.1:25565.
@@ -54,10 +73,12 @@ Review its advisories before exposing a server to untrusted players.
 
 ## Rebuild on Linux x86-64
 
-Use a JDK with javac and keytool (tested JDK 25), Android SDK Platform 35,
+Use JDK 21+ with javac and keytool (tested JDK 25), Android SDK Platform 35,
 Build Tools 35.0.0, NDK r27c, curl and zip. Set ANDROID_HOME and
 ANDROID_NDK_HOME. For a custom SDK layout set BUILD_TOOLS and ANDROID_JAR.
-Source files use Java 8 language features supported by D8. The NDK builds
+Source files use Java 8 language features supported by D8. The build downloads the hash-checked Paper bundle from assets/runtime.lock
+to compile the dashboard plugin against its API. Only the internal monitor
+and its plugin.yml are packaged in dashboard.jar. The NDK builds
 an ARM64 PIE launcher installed in the APK's native library directory.
 It loads the verified Android Java runtime via JLI. No Termux app or root
 access on the phone is required.
