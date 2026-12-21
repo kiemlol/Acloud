@@ -46,9 +46,13 @@ The Console trash icon clears the in-memory display only.
    aborts setup. Update the lock and re-test before shipping another build.
 5. Keep the notification enabled. Inspect bootstrap progress and issue
    commands such as `list` or `tps` in **Console**. Initial Paper remapping
-   can take several minutes. The public address appears once Paper reports
-   ready and the relay accepts the signed session. Android and web profiles
-   have distinct tunnel keys. Address collisions receive a numeric suffix.
+   can take several minutes. AcloudDashboard initializes Paper's block data
+   cache when the plugin starts so the first fluid update can use it without
+   building the cache under the tick watchdog. Paper prints `Done` before
+   its first tick. The dashboard waits for the end of that tick before
+   opening the relay. A public address requires an accepted relay session.
+   Android and web profiles have distinct tunnel keys. Address collisions
+   receive a numeric suffix.
 6. Use **Dừng máy chủ** in the app or notification to save before exiting.
    Export a ZIP from **Cấu hình** while stopped. It includes world, server
    settings and plugin data. It excludes caches, logs, downloaded server
@@ -117,7 +121,8 @@ Use JDK 21+ with javac and keytool (tested JDK 25), Android SDK Platform 35,
 Build Tools 35.0.0, NDK r27c, curl and zip. Set ANDROID_HOME and
 ANDROID_NDK_HOME. For a custom SDK layout set BUILD_TOOLS and ANDROID_JAR.
 Source files use Java 8 language features supported by D8. The build downloads the hash-checked Paper bundle from assets/runtime.lock
-to compile the dashboard plugin against its API. Only the internal monitor
+to compile the dashboard plugin against its API. The compile-only classpath
+is pinned in `metrics/compile.lock`. Only the internal monitor
 and its plugin.yml are packaged in dashboard.jar. The NDK builds
 an ARM64 PIE launcher installed in the APK's native library directory.
 It loads the verified Android Java runtime via JLI. No Termux app or root

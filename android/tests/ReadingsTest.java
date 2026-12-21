@@ -13,8 +13,14 @@ public class ReadingsTest {
             PaperStartup.ready("[spark] Timed out waiting for world statistics") ||
             PaperStartup.ready("[INFO]: @acloud-first-tick") ||
             !PaperStartup.ready("@acloud-first-tick") ||
-            !PaperStartup.ready("[INFO]: Done (34.032s)! For help, type \"help\""))
+            PaperStartup.ready("[INFO]: Done (34.032s)! For help, type \"help\""))
             throw new AssertionError("Paper readiness");
+        for (String stage : new String[]{"@acloud-block-cache", "@acloud-block-cache-ready",
+                "[INFO]: Done preparing level \"world\" (222.161s)", "[INFO]: Done (912.072s)! For help, type \"help\""}) {
+            if (PaperStartup.ready(stage) || PaperStartup.phase(stage)==null) throw new AssertionError(stage);
+        }
+        if (PaperStartup.phase("[spark] Timed out waiting for world statistics")!=null ||
+                PaperStartup.phase("@acloud-first-tick")!=null) throw new AssertionError("unexpected phase");
         System.out.println("Paper readings and invalid input OK");
     }
 }

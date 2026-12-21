@@ -6,6 +6,7 @@ import java.io.FileOutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import org.bukkit.Bukkit;
+import org.bukkit.Material;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
@@ -18,6 +19,12 @@ public final class Dashboard extends JavaPlugin implements Listener {
 
     @Override public void onEnable() {
         pipe = new PrintStream(new FileOutputStream(FileDescriptor.out), true, StandardCharsets.UTF_8);
+        // Paper lazily builds the entire CraftBlockData cache on the first
+        // block event (e.g. flowing water). Do it on the server thread in
+        // POSTWORLD, before the tick watchdog starts, without touching a world.
+        pipe.println("@acloud-block-cache");
+        Bukkit.createBlockData(Material.STONE);
+        pipe.println("@acloud-block-cache-ready");
         Bukkit.getPluginManager().registerEvents(this, this);
         watch.start(pipe);
     }

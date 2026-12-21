@@ -1,5 +1,5 @@
 {
   "mode": "test",
-  "versionCode": 10,
-  "notes": "Kiểm tra bước ký APK thử nghiệm. Không phát hành hoặc thay đổi kênh ổn định."
+  "versionCode": 11,
+  "notes": "Thử nghiệm khởi động Paper trên Android. Chuẩn bị bộ nhớ đệm dữ liệu khối trước tick đầu tiên, hiển thị tiến trình và chỉ mở relay khi tick đầu tiên hoàn tất. Không cập nhật kênh ổn định."
 }

@@ -157,12 +157,14 @@ public final class ServerService extends Service {
                             continue;
                         }
                         if (updateStop!=null) updateStop.observe(line);
-                        boolean firstTick=line.equals(PaperStartup.FIRST_TICK);
-                        if (!firstTick) log(line);
+                        boolean firstTick=PaperStartup.ready(line);
+                        if (!firstTick && !line.startsWith("@acloud-block-cache")) log(line);
                         if (stopping || since!=0) continue;
-                        if (line.contains("Done preparing level ")) phase("Đã chuẩn bị thế giới · Chờ Paper");
-                        if (PaperStartup.ready(line)) {
-                            if (firstTick) log("Paper đã xử lý tick đầu tiên.");
+                        if (!firstTick) {
+                            String next=PaperStartup.phase(line);
+                            if (next!=null) phase(next);
+                        } else {
+                            log("Paper đã xử lý tick đầu tiên.");
                             since=SystemClock.elapsedRealtime();
                             address="127.0.0.1:"+PORT;
                             if (bedrockEnabled) {
