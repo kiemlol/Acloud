@@ -7,7 +7,8 @@ the remapping cache and a small world. Larger worlds need additional space.
 
 ## Run
 
-1. Install the signed APK. Create a server via **Máy chủ** or use the default
+1. Install the [signed APK](dist/Acloud-0.1.0-arm64.apk?raw=true)
+   ([SHA-256](dist/Acloud-0.1.0-arm64.apk.sha256)). Create a server via **Máy chủ** or use the default
    server. Manage heap, processor count, player cap and distance in **Cấu hình**.
 2. For a public Java address, sign in to your existing panel.j2mc.online
    account before starting. Otherwise connect locally to 127.0.0.1:25565.
