@@ -19,6 +19,30 @@ if [[ $MODE != preview ]]; then args+=(--unsigned); fi
 if [[ $MODE != release ]]; then args+=(--test "$CODE"); fi
 bash build.sh "${args[@]}"
 bash test.sh
+python3 tests/test_ci.py
 if [[ $MODE == preview ]]; then
   mv build/Acloud.apk build/preview.apk
 fi
+apk=build/unsigned.apk
+if [[ $MODE == preview ]]; then
+  apk=build/preview.apk
+  apksigner verify --print-certs "$apk" > "$tmp/preview-cert"
+  if grep -Fq '180e59e007d61881d6213526829d83f88ff59c751221f2aa8c872343c3755080' "$tmp/preview-cert"; then
+    exit 1
+  fi
+fi
+zipalign -c -P 16 4 "$apk"
+aapt2 dump badging "$apk" > "$tmp/info"
+grep -F "package: name='online.j2mc.acloud' versionCode='$CODE' versionName='$VERSION'" "$tmp/info"
+unzip -p "$apk" classes.dex > "$tmp/classes.dex"
+dexdump -d "$tmp/classes.dex" | grep -a 'const-string' > "$tmp/strings"
+stable='https://github.com/kiemlol/Acloud/releases/download/android-stable/latest.json'
+test_feed='test-latest.json'
+if [[ $MODE == release ]]; then
+  grep -Fq "$stable" "$tmp/strings"
+  if grep -Fq "$test_feed" "$tmp/strings"; then exit 1; fi
+else
+  grep -Fq "$test_feed" "$tmp/strings"
+  if grep -Fq "$stable" "$tmp/strings"; then exit 1; fi
+fi
+sha256sum "$apk" >> "$GITHUB_STEP_SUMMARY"

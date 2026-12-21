@@ -25,6 +25,7 @@ jobs:
         env:
           MODE: ${{ steps.plan.outputs.mode }}
           CODE: ${{ steps.plan.outputs.code }}
+          VERSION: ${{ steps.plan.outputs.version }}
         run: bash android/ci/build.sh
       - id: bundle
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
@@ -33,3 +34,121 @@ jobs:
           path: android/build/${{ steps.plan.outputs.mode == 'preview' && 'preview' || 'unsigned' }}.apk
           if-no-files-found: error
           retention-days: 5
+
+  sign:
+    name: Sign ${{ needs.build.outputs.mode }} ${{ needs.build.outputs.version }}
+    needs: build
+    if: needs.build.outputs.mode == 'test' || needs.build.outputs.mode == 'release'
+    environment: android-signing
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      artifact: ${{ steps.signed.outputs.artifact-id }}
+      sha: ${{ steps.sign.outputs.sha }}
+    env:
+      CODE: ${{ needs.build.outputs.code }}
+      VERSION: ${{ needs.build.outputs.version }}
+      MODE: ${{ needs.build.outputs.mode }}
+      EXPECTED: 180e59e007d61881d6213526829d83f88ff59c751221f2aa8c872343c3755080
+    steps:
+      # Deliberately no checkout, app code, build caches or custom tools on this runner.
+      - name: Require the owner's review of this workflow run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = kiemlol/Acloud
+          test "$GITHUB_REF" = refs/heads/ci/android
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/ci/android" --jq .object.sha)" = "$GITHUB_SHA"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/approvals" |
+            jq -e 'any(.[]; .state=="approved" and .user.login=="kiemlol" and any(.environments[]; .name=="android-signing"))'
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact }}
+          merge-multiple: true
+          path: input
+      - name: Check unsigned APK metadata before accessing the key
+        run: |
+          set -euo pipefail
+          export PATH="$ANDROID_HOME/build-tools/35.0.0:$PATH"
+          test -f input/unsigned.apk && test ! -L input/unsigned.apk
+          [[ $CODE =~ ^[1-9][0-9]{1,8}$ ]]
+          [[ $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+(-test\.[0-9]+)?$ ]]
+          if [[ "$MODE" == test ]]; then
+            [[ "$VERSION" == *"-test.$CODE" ]]
+          else
+            [[ "$MODE" == release && "$VERSION" != *-test.* ]]
+          fi
+          aapt2 dump badging input/unsigned.apk > info
+          grep -F "package: name='online.j2mc.acloud' versionCode='$CODE' versionName='$VERSION'" info
+          zipalign -c -P 16 4 input/unsigned.apk
+          if apksigner verify input/unsigned.apk >/dev/null 2>&1; then exit 1; fi
+          curl --proto '=https' -fsSL --retry 3 -H 'Cache-Control: no-cache' https://github.com/kiemlol/Acloud/releases/download/android-stable/latest.json |
+            jq -e --argjson code "$CODE" '.channel=="stable" and (.versionCode|type)=="number" and .versionCode < $code'
+      - id: sign
+        name: Sign and verify the original Acloud certificate
+        env:
+          KEY_B64: ${{ secrets.ACLOUD_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.ACLOUD_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          : "${KEY_B64:?Missing protected keystore}" "${KS_PASS:?Missing password}"
+          ks=$(mktemp "$RUNNER_TEMP/acloud.XXXXXXXX")
+          trap 'rm -f "$ks"' EXIT
+          printf '%s' "$KEY_B64" | base64 -d > "$ks"
+          unset KEY_B64
+          apk=Acloud-$VERSION-arm64.apk
+          export PATH="$ANDROID_HOME/build-tools/35.0.0:$PATH"
+          apksigner sign --ks "$ks" --ks-key-alias acloud --ks-pass env:KS_PASS --out "$apk" input/unsigned.apk
+          unset KS_PASS
+          rm -f "$ks"
+          apksigner verify --print-certs "$apk" > cert
+          test "$(awk '/certificate SHA-256 digest:/{print $NF}' cert)" = "$EXPECTED"
+          zipalign -c -P 16 4 "$apk"
+          sha256sum "$apk" > "$apk.sha256"
+          cat "$apk.sha256" >> "$GITHUB_STEP_SUMMARY"
+          echo "sha=$(cut -d' ' -f1 "$apk.sha256")" >> "$GITHUB_OUTPUT"
+      - id: signed
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: signed-${{ needs.build.outputs.version }}-${{ github.run_attempt }}
+          path: |
+            Acloud-*-arm64.apk
+            Acloud-*-arm64.apk.sha256
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Publish ${{ needs.build.outputs.version }} and update stable
+    needs: [build, sign]
+    if: needs.build.outputs.mode == 'release'
+    environment: android-publish
+    concurrency:
+      group: acloud-android-publication
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          sparse-checkout: android/ci
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          artifact-ids: ${{ needs.sign.outputs.artifact }}
+          merge-multiple: true
+          path: signed
+      - name: Verify signed release before updating the stable channel
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CODE: ${{ needs.build.outputs.code }}
+          VERSION: ${{ needs.build.outputs.version }}
+          APK_SHA: ${{ needs.sign.outputs.sha }}
+        run: bash android/ci/publish.sh

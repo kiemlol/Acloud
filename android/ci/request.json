@@ -1,5 +1,5 @@
 {
-  "mode": "preview",
+  "mode": "test",
   "versionCode": 10,
-  "notes": "Kiểm tra quy trình build Android. Chỉ dùng trên thiết bị thử nghiệm."
+  "notes": "Kiểm tra bước ký APK thử nghiệm. Không phát hành hoặc thay đổi kênh ổn định."
 }

@@ -146,3 +146,5 @@ reconnection and the Java data path. `./test.sh --runtime`
 additionally exercises the runtime installer with real downloads. It does
 not accept the EULA or start a game. Test the APK's lifecycle, notifications
 and actual player connections on Android before considering a production rollout.
+
+For builds from another workspace, see [Android CI and approval](ci/README.md).
