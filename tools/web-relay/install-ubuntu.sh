@@ -41,7 +41,7 @@ else
   fetch https://raw.githubusercontent.com/kiemlol/Acloud/d22d082e66868df24000cc5bb91852a2619737bb/web/soulshale-web.wasm web/soulshale-web.wasm
 fi
 echo 'bf332af252d425466420e5930afcd5af4d4aeafe57ea1f5b79a0d86d8959725d  web/soulshale-web.wasm' | sha256sum -c -
-echo 'e908cdf28d37a2219eb0471585395f9624181a384c75ef0cc85df5e8a8493325  web/acloud-web.wasm' | sha256sum -c -
+echo 'fc34ed94c81a0d7ebca8675f5fca324057ab824ff917aeae2f55a327486c54cf  web/acloud-web.wasm' | sha256sum -c -
 echo 'de3b2be5ab2cd3d9d19ec0d299540dec8ddfb4b480a81d27b263d57cf16818d2  web/welcome.wasm' | sha256sum -c -
 fetch https://nodejs.org/dist/v24.24.0/node-v24.24.0-linux-x64.tar.xz node.tar.xz
 echo 'e18f625c59096773a08eabc889e41a9b44a265478ca3ad36441b66f8216dde17  node.tar.xz' | sha256sum -c -

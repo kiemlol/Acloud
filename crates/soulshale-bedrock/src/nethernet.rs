@@ -283,7 +283,8 @@ impl Incoming {
         };
         Some(next.and_then(|(stream, from)| {
             let local = stream.local_addr()?;
-            Ok((Box::new(stream) as Box<dyn SignalingStream>, from, local))
+            let stream: Box<dyn SignalingStream> = Box::new(stream);
+            Ok((stream, from, local))
         }))
     }
 }
