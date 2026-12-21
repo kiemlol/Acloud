@@ -1,0 +1,35 @@
+name: Acloud Android
+on:
+  push:
+    branches: [ci/android]
+    paths: [android/ci/request.json]
+permissions:
+  contents: read
+jobs:
+  build:
+    if: github.repository == 'kiemlol/Acloud'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    outputs:
+      mode: ${{ steps.plan.outputs.mode }}
+      code: ${{ steps.plan.outputs.code }}
+      version: ${{ steps.plan.outputs.version }}
+      artifact: ${{ steps.bundle.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - id: plan
+        run: python3 android/ci/request.py
+      - name: Compile ARM64 and run Android tests
+        env:
+          MODE: ${{ steps.plan.outputs.mode }}
+          CODE: ${{ steps.plan.outputs.code }}
+        run: bash android/ci/build.sh
+      - id: bundle
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: ${{ steps.plan.outputs.mode }}-${{ steps.plan.outputs.version }}-${{ github.run_attempt }}
+          path: android/build/${{ steps.plan.outputs.mode == 'preview' && 'preview' || 'unsigned' }}.apk
+          if-no-files-found: error
+          retention-days: 5

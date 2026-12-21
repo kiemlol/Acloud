@@ -12,6 +12,11 @@ trap 'find "$tmp" -depth -delete' EXIT
 mkdir -p "$tmp"/{classes,dex,assets}
 # Stable is the only default. No environment variable or server response selects a channel.
 test_build=false
+unsigned=false
+if [[ ${1:-} == --unsigned ]]; then
+  unsigned=true
+  shift
+fi
 case "$*" in
   "") cp AndroidManifest.xml "$tmp/AndroidManifest.xml" ;;
   "--test 5"|"--test 6")
@@ -20,7 +25,11 @@ case "$*" in
   "--test 8")
     test_build=true
     sed -E 's/android:versionCode="[0-9]+" android:versionName="[^"]+"/android:versionCode="8" android:versionName="0.3.2-test.8"/' AndroidManifest.xml > "$tmp/AndroidManifest.xml" ;;
-  *) echo "Usage: bash build.sh [--test 5|--test 6|--test 8]" >&2; exit 2 ;;
+  "--test "*)
+    [[ $# == 2 && $2 =~ ^[1-9][0-9]{1,8}$ ]] || exit 2
+    test_build=true
+    sed -E 's/android:versionCode="[0-9]+" android:versionName="([0-9.]+)"/android:versionCode="'$2'" android:versionName="\1-test.'$2'"/' AndroidManifest.xml > "$tmp/AndroidManifest.xml" ;;
+  *) echo "Usage: bash build.sh [--unsigned] [--test CODE]" >&2; exit 2 ;;
 esac
 echo "package online.j2mc.acloud; final class BuildChannel { static final boolean TEST = $test_build; }" > "$tmp/BuildChannel.java"
 while read -r name uri hash; do
@@ -48,6 +57,10 @@ javac -encoding UTF-8 -Xlint:-options -source 8 -target 8 -bootclasspath "$sdk:$
 (cd "$tmp/dex"; zip -q "$tmp/unsigned.apk" classes*.dex)
 (cd "$out"; zip -q "$tmp/unsigned.apk" lib/arm64-v8a/libacloud.so lib/arm64-v8a/libcross.so)
 "$bt/zipalign" -P 16 -f 4 "$tmp/unsigned.apk" "$tmp/aligned.apk"
+if [[ $unsigned == true ]]; then
+  cp "$tmp/aligned.apk" "$out/unsigned.apk"
+  exit 0
+fi
 if [[ -z ${KEYSTORE:-} ]]; then
   KEYSTORE="$out/local.jks"
   export KS_PASS=android
