@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
 export PATH="$JAVA_HOME_21_X64/bin:$ANDROID_HOME/build-tools/35.0.0:$PATH"
 export JAVA_HOME="$JAVA_HOME_21_X64"
-sdkmanager --install 'platforms;android-35' 'build-tools;35.0.0' 'ndk;27.2.12479018' >/dev/null
+"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'platforms;android-35' 'build-tools;35.0.0' 'ndk;27.2.12479018' >/dev/null
 rustup target add aarch64-linux-android
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
