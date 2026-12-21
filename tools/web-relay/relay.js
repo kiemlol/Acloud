@@ -1,12 +1,13 @@
 // The gateway authenticates browser users. Players only see the Minecraft port.
 // A relay without a domain preserves the original single-server operation.
-import { createHmac, createHash, createPublicKey, randomBytes, verify, X509Certificate } from 'node:crypto';
+import { createHash, createPublicKey, randomBytes, verify, X509Certificate } from 'node:crypto';
 import { createServer as httpServer } from 'node:http';
 import { createServer as tcpServer } from 'node:net';
 import { createServer as tlsServer } from 'node:tls';
 import { WebSocketServer, createWebSocketStream } from 'ws';
 
 import { reservations } from './names.js';
+import { bedrockPorts } from './bedrock.js';
 import { routeHandshake } from './routing.js';
 
 const ALPN = 'soulshale-relay/1';
@@ -101,6 +102,8 @@ export function mojangTarget(value) {
       /^\/session\/minecraft\/(hasJoined|profile\/[a-fA-F0-9]{32})$/.test(url.pathname)) return url;
   if (url.hostname === 'api.minecraftservices.com' &&
       /^\/(publickeys|minecraft\/profile\/lookup\/name\/[a-zA-Z0-9_]{1,16})$/.test(url.pathname)) return url;
+  if (url.hostname === 'authorization.franchise.minecraft-services.net' && !url.search &&
+      ['/.well-known/openid-configuration','/.well-known/keys'].includes(url.pathname)) return url;
   return null;
 }
 
@@ -158,7 +161,7 @@ function bindStream(stream, account) {
   stream.on('readable', identify);
 }
 
-export function createRelay({ key, cert, origin, address, domain, nameFile, auth, crossplaySecret, port = 25565,
+export function createRelay({ key, cert, origin, address, domain, nameFile, auth, bedrock, port = 25565,
   maxServers = 32, perUser = 1, maxPlayers = 64, totalPlayers = 512 }) {
   if (domain) {
     if (!auth) throw Error('Missing account service');
@@ -173,21 +176,13 @@ export function createRelay({ key, cert, origin, address, domain, nameFile, auth
   const fingerprint = new X509Certificate(cert).fingerprint256.replaceAll(':', '').toLowerCase();
   const accounts = new Map();
   const routes = new Map();
-  if (crossplaySecret !== undefined && (!domain || !/^[a-f0-9]{64}$/.test(crossplaySecret))) {
-    throw Error('Invalid crossplay configuration');
-  }
-  const tokenFor = user => crossplaySecret ?
-    createHmac('sha256', crossplaySecret).update('acloud/forward/' + user).digest('hex') : undefined;
-  const bridge = crossplaySecret && {
-    secret: crossplaySecret,
-    token: host => routes.get(host)?.account.token,
-  };
+  const attach = domain && bedrock && bedrockPorts(bedrock);
   const reserve = domain && reservations(nameFile, domain);
   let online = 0;
   let active = 0;
 
   function newAccount(user) {
-    const account = { token: tokenFor(user), pending: new Map(), connections: 0, running: 0 };
+    const account = { pending: new Map(), connections: 0, running: 0 };
     account.tls = tlsServer({ key, cert, minVersion: 'TLSv1.3', handshakeTimeout: 10000, ALPNProtocols: [ALPN] }, (socket) => {
       control(socket, (publicKey, requested) => {
         const id = domain ? labelFor(user, publicKey) : 'private';
@@ -210,7 +205,7 @@ export function createRelay({ key, cert, origin, address, domain, nameFile, auth
         }
         const host = domain ? `${name}.${domain}` : address;
         const players = new Set();
-        const route = { socket, players, account };
+        const route = { id, socket, players, account };
         routes.set(original, route);
         routes.set(host, route);
         online++;
@@ -232,7 +227,7 @@ export function createRelay({ key, cert, origin, address, domain, nameFile, auth
     return account;
   }
 
-  function accept(player, forwarding) {
+  const minecraft = tcpServer({ pauseOnConnect: true }, (player) => {
     player.on('error', () => player.destroy());
     function route(host) {
       const server = routes.get(host);
@@ -252,12 +247,9 @@ export function createRelay({ key, cert, origin, address, domain, nameFile, auth
       player.setTimeout(10000, () => player.destroy());
       if (!socket.write(frame(0x84, token))) player.destroy();
     }
-    if (domain) routeHandshake(player, route, forwarding);
+    if (domain) routeHandshake(player, route);
     else route(address);
-  }
-  const minecraft = tcpServer({ pauseOnConnect: true }, player => accept(player));
-  const crossplay = bridge ? tcpServer({ pauseOnConnect: true }, player => accept(player, bridge)) : null;
-  if (crossplay) crossplay.maxConnections = totalPlayers + 128;
+  });
   minecraft.maxConnections = totalPlayers + 128;
 
   const gateway = httpServer({ requestTimeout: 15000 }, (req, res) => {
@@ -272,7 +264,7 @@ export function createRelay({ key, cert, origin, address, domain, nameFile, auth
     if (!user) return res.writeHead(401, { 'Cache-Control': 'no-store' }).end();
     if (domain && req.method === 'GET' && req.url === '/relay/config') {
       return res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
-        .end(JSON.stringify({ user, domain, fingerprint, perUser, crossplay:tokenFor(user) }));
+        .end(JSON.stringify({ user, domain, fingerprint, perUser, bedrock:Boolean(attach) }));
     }
     return api(req, res);
   });
@@ -281,9 +273,11 @@ export function createRelay({ key, cert, origin, address, domain, nameFile, auth
     const current = auth?.session(req);
     const user = domain ? current?.user : 'private';
     const endpoint = domain ? '/relay/ws?user=' + user : '/relay/ws';
-    if (!user || req.url !== endpoint || req.headers.origin !== origin ||
+    const prefix = '/relay/bedrock?user=' + user + '&host=';
+    const route = attach && req.url.startsWith(prefix) && routes.get(req.url.slice(prefix.length));
+    if (!user || (req.url !== endpoint && (!route || route.account !== accounts.get(user) || route.bedrock)) || req.headers.origin !== origin ||
         sockets.clients.size >= totalPlayers + maxServers * 2 + 4 ||
-        accounts.get(user)?.connections >= perUser * (maxPlayers + 1) + 4) {
+        accounts.get(user)?.connections >= perUser * (maxPlayers + 2) + 4) {
       return socket.destroy();
     }
     sockets.handleUpgrade(req, socket, head, (ws) => {
@@ -294,10 +288,11 @@ export function createRelay({ key, cert, origin, address, domain, nameFile, auth
       ws.once('close', () => {
         if (--account.connections === 0) accounts.delete(user);
       });
+      if (route) return attach(route,ws,maxPlayers);
       const stream = createWebSocketStream(ws);
       stream.on('error', () => stream.destroy());
       bindStream(stream, account);
     });
   });
-  return { gateway, minecraft, crossplay };
+  return { gateway, minecraft };
 }

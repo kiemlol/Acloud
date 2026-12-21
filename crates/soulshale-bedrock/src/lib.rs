@@ -320,6 +320,12 @@ impl Frontend {
                 TcpListener::from_std(l).ok()
             });
         // NetherNet signaling on the same port over TCP (clients since 1.26.60 need it).
+        #[cfg(target_os = "wasi")]
+        let signaling = {
+            drop((java, inherited_signaling));
+            Some(nethernet::Incoming::Web)
+        };
+        #[cfg(not(target_os = "wasi"))]
         let signaling = match java {
             Some(java) => Some(nethernet::Incoming::Java(java)),
             None => match inherited_signaling.map_or_else(
@@ -355,6 +361,8 @@ impl Frontend {
         log::info!(
             "Bedrock listening on UDP {local_addr}{} for {}",
             match &signaling {
+                #[cfg(target_os = "wasi")]
+                Some(nethernet::Incoming::Web) => " and TCP (NetherNet via browser relay)",
                 Some(nethernet::Incoming::Listener(_)) => " and TCP (NetherNet)",
                 Some(nethernet::Incoming::Java(_)) => " and TCP (NetherNet, shared with Java)",
                 None => "",
@@ -387,6 +395,8 @@ impl Frontend {
         let signaling = signaling.map(|incoming| {
             let copy = match &incoming {
                 nethernet::Incoming::Listener(l) => second_descriptor(l),
+                #[cfg(target_os = "wasi")]
+                nethernet::Incoming::Web => None,
                 nethernet::Incoming::Java(_) => None,
             };
             let task = runtime.spawn(nethernet::serve(
@@ -552,7 +562,7 @@ async fn listen(
     );
     let mut cookies = raknet::Cookies::new(soulshale_platform::time::now());
     let guid = shared.guid;
-    let port = socket.local_addr().map_or(0, |a| a.port());
+
     let mut pongs = (soulshale_platform::time::now(), 0u32);
     // Refused handshakes are logged at most every few seconds (spoofed floods cannot spam).
     let mut refusal_logged: Option<Instant> = None;
@@ -645,6 +655,7 @@ async fn listen(
                 if pongs.1 > MAX_PONGS && (network_count > 1 || pongs.1 > MAX_RESERVED_PONGS) {
                     continue;
                 }
+                let port = socket.local_addr().map_or(0, |a| a.port());
                 if let Some(pong) = raknet::pong(data, guid, &shared.status.pong_text(guid, port)) {
                     let _ = socket.try_send_to(&pong, from);
                 }

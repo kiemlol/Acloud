@@ -28,7 +28,7 @@ let gateway = 'wss://{host}:25581/';
 let preferred = null;
 // Mojang's APIs answer browsers without CORS headers: their requests go through the relay's
 // gateway (`<apiRelay><encoded URL>`, a plain GET) when `apiRelay` is set.
-const CORS_LESS = new Set(['sessionserver.mojang.com', 'api.minecraftservices.com', 'api.mojang.com']);
+const CORS_LESS = new Set(['authorization.franchise.minecraft-services.net', 'sessionserver.mojang.com', 'api.minecraftservices.com', 'api.mojang.com']);
 let apiRelay = '';
 const fds = new Map();
 const files = new Map();
@@ -515,6 +515,7 @@ function socketEntry(ws) {
   ws.binaryType = 'arraybuffer';
   ws.onmessage = (event) => {
     if (typeof event.data !== 'string') {
+      if (entry.chunks.length >= 4096) return ws.close();
       entry.chunks.push(new Uint8Array(event.data));
       wake();
     }
@@ -531,8 +532,14 @@ function socketEntry(ws) {
 }
 
 // A status event of the server (one JSON object), passed on in order with the output.
+let onlineHost = '';
 function event(ptr, len) {
-  port.postMessage({ event: text(bytes().subarray(u32(ptr), u32(ptr) + u32(len))) });
+  const raw = text(bytes().subarray(u32(ptr), u32(ptr) + u32(len)));
+  const update = JSON.parse(raw);
+  if (update.event === 'tunnel') {
+    onlineHost = update.state === 'online' ? update.address.split(':')[0] : '';
+  }
+  port.postMessage({ event: raw });
   return E.SUCCESS;
 }
 
@@ -542,6 +549,14 @@ const CONNECT_RETRY_MS = 1000;
 
 function connect(hostPtr, hostLen, portNumber, fdPtr) {
   const host = readString(hostPtr, hostLen);
+  if (host === 'acloud-bedrock.invalid' && u32(portNumber) === 0) {
+    if (!onlineHost) return E.AGAIN;
+    const relay = new URL(gateway);
+    if (relay.pathname !== '/relay/ws' || !relay.searchParams.has('user')) return E.NOTSUP;
+    relay.pathname = '/relay/bedrock';
+    relay.searchParams.set('host',onlineHost);
+    return dial(relay.href,fdPtr,5000);
+  }
   const url = gateway.replaceAll('{host}', host).replaceAll('{port}', String(u32(portNumber)));
   if (preferred?.host !== host) return dial(url, fdPtr);
   return dial(preferred.url, fdPtr, PREFERRED_TIMEOUT_MS).then((errno) => {

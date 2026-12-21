@@ -87,7 +87,7 @@ export function pluginPanel({ selected, work, toast, failure, refreshServer, leg
       input.type = 'checkbox';
       input.value = p.id;
       input.checked = saved.includes(p.id);
-      const missing = p.id === 'crossplay' && !config.crossplay;
+      const missing = p.id === 'bedrock' && !config.bedrock;
       if (missing && !input.checked) input.dataset.unavailable = 'true';
       input.onchange = () => {
         if (p.id === 'shop' && input.checked) $('catalog').querySelector('[value=economy]').checked = true;
@@ -119,7 +119,7 @@ export function pluginPanel({ selected, work, toast, failure, refreshServer, leg
     const id = selected(), ticket = ++version;
     try {
       const [result, features] = id ? await Promise.all([plugins.list(id),plugins.features(id)]) :
-        [[],{enabled:[],crossplay:false}];
+        [[],{enabled:[],bedrock:false}];
       if (id !== selected() || ticket !== version) return;
       rows.clear();
       items = result;

@@ -244,23 +244,47 @@ fn stun_integrity_ok(d: &[u8], at: usize, key: &[u8]) -> bool {
 // ---- Signaling ----------------------------------------------------------------------------
 
 /// Where signaling connections come from.
+#[cfg_attr(
+    target_os = "wasi",
+    expect(
+        dead_code,
+        reason = "WASI uses the Web signaling receiver instead of native sockets"
+    )
+)]
 pub(crate) enum Incoming {
     /// The frontend's own TCP listener on its port.
     Listener(TcpListener),
+    /// The browser receives TCP signaling over the same channel as UDP.
+    #[cfg(target_os = "wasi")]
+    Web,
     /// The Java listener of the same port, which hands over the HTTP connections.
     Java(soulshale_net::HttpReceiver),
 }
 
+trait SignalingStream: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send {}
+impl<T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send> SignalingStream for T {}
+type Connection = (Box<dyn SignalingStream>, SocketAddr, SocketAddr);
+
 impl Incoming {
-    /// The next connection; `None` once the Java listener is gone.
-    async fn next(&mut self) -> Option<std::io::Result<(TcpStream, SocketAddr)>> {
-        match self {
-            Incoming::Listener(listener) => Some(listener.accept().await),
+    /// The next connection, peer and advertised local address.
+    async fn next(&mut self, _socket: &UdpSocket) -> Option<std::io::Result<Connection>> {
+        let next = match self {
+            Incoming::Listener(listener) => listener.accept().await,
             Incoming::Java(handed) => {
                 let (stream, from) = handed.recv().await?;
-                Some(TcpStream::from_std(stream).map(|s| (s, from)))
+                TcpStream::from_std(stream).map(|s| (s, from))
             }
-        }
+            #[cfg(target_os = "wasi")]
+            Incoming::Web => {
+                let (stream, from) = _socket.accept_signal().await.ok()?;
+                let local = _socket.local_addr().ok()?;
+                return Some(Ok((Box::new(stream), from, local)));
+            }
+        };
+        Some(next.and_then(|(stream, from)| {
+            let local = stream.local_addr()?;
+            Ok((Box::new(stream) as Box<dyn SignalingStream>, from, local))
+        }))
     }
 }
 
@@ -278,8 +302,8 @@ pub(crate) async fn serve(
         soulshale_platform::time::now(),
     );
     let mut retry = soulshale_net::accept_retry::AcceptRetry::default();
-    while let Some(next) = incoming.next().await {
-        let (stream, from) = match next {
+    while let Some(next) = incoming.next(&socket).await {
+        let (stream, from, local) = match next {
             Ok(v) => v,
             Err(e) => {
                 retry
@@ -298,9 +322,11 @@ pub(crate) async fn serve(
         let (shared, hub, socket) = (Arc::clone(&shared), Arc::clone(&hub), Arc::clone(&socket));
         tokio::spawn(async move {
             let _permit = permit;
-            let _ =
-                tokio::time::timeout(HTTP_TIMEOUT, request(stream, from, &shared, &hub, &socket))
-                    .await;
+            let _ = tokio::time::timeout(
+                HTTP_TIMEOUT,
+                request(stream, from, local, &shared, &hub, &socket),
+            )
+            .await;
         });
     }
 }
@@ -322,15 +348,13 @@ impl Response {
 }
 
 async fn request(
-    mut stream: TcpStream,
+    mut stream: Box<dyn SignalingStream>,
     from: SocketAddr,
+    local: SocketAddr,
     shared: &Arc<Shared>,
     hub: &Arc<Hub>,
     socket: &Arc<UdpSocket>,
 ) {
-    let Ok(local) = stream.local_addr() else {
-        return;
-    };
     let mut buf = Vec::with_capacity(2048);
     let Ok(Some(head_end)) =
         tokio::time::timeout(HEAD_TIMEOUT, read_head(&mut stream, &mut buf)).await
@@ -426,7 +450,10 @@ async fn request(
 }
 
 /// Reads until the end of the request head; its offset, `None` for a closed or non-HTTP stream.
-async fn read_head(stream: &mut TcpStream, buf: &mut Vec<u8>) -> Option<usize> {
+async fn read_head(
+    stream: &mut (impl tokio::io::AsyncRead + Unpin),
+    buf: &mut Vec<u8>,
+) -> Option<usize> {
     loop {
         if let Some(i) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
             return Some(i);
@@ -441,7 +468,7 @@ async fn read_head(stream: &mut TcpStream, buf: &mut Vec<u8>) -> Option<usize> {
     }
 }
 
-async fn read_more(stream: &mut TcpStream, buf: &mut Vec<u8>) -> bool {
+async fn read_more(stream: &mut (impl tokio::io::AsyncRead + Unpin), buf: &mut Vec<u8>) -> bool {
     let mut chunk = [0u8; 4096];
     match stream.read(&mut chunk).await {
         Ok(0) | Err(_) => false,
@@ -526,7 +553,8 @@ async fn public_address(
     local: SocketAddr,
     udp_port: u16,
 ) -> Option<SocketAddr> {
-    if host.is_empty() {
+    // The browser has no DNS socket. Its relay supplies the public ICE address.
+    if cfg!(target_os = "wasi") || host.is_empty() {
         return Some(SocketAddr::new(local.ip(), udp_port));
     }
     if let Ok(a) = host.parse::<SocketAddr>() {

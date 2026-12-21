@@ -24,7 +24,7 @@
 // Runs hold Web Locks: `soulshale:server:<id>` (one run, export or import per server across the
 // browser's tabs) and `soulshale:running` (one running server per browser, for the memory).
 
-import { catalog, builtinCommands } from './builtins.js';
+import { catalog, builtinCommands, selectedFeatures } from './builtins.js';
 import { pluginHost, inspectPlugin } from './plugin-host.js';
 import { checkOptions, fingerprint, maxBytes, maxPlugins } from './plugin-api.js';
 import { loadModule, startServer } from './host.js';
@@ -87,7 +87,7 @@ export class RuntimeError extends Error {
 // ----- setup -----
 
 // Sets the module's URL (the web bundle names it with its hash).
-export function init({ wasm, relayFingerprint, account, crossplay } = {}) {
+export function init({ wasm, relayFingerprint, account, bedrock } = {}) {
   if (account !== undefined) {
     if (typeof account !== 'string' || !/^[a-zA-Z0-9_-]{1,48}$/.test(account) || sessions.size) {
       throw new RuntimeError('account', 'Invalid account or a server is already running.');
@@ -104,7 +104,7 @@ export function init({ wasm, relayFingerprint, account, crossplay } = {}) {
     const ws = location.protocol === 'https:' ? 'wss' : 'ws';
     privateRelay = {
       named: account !== undefined,
-      crossplay:account && typeof crossplay === 'string' && /^[a-f0-9]{64}$/.test(crossplay) ? crossplay : null,
+      bedrock:Boolean(account && bedrock === true),
       gateway: `${ws}://${location.host}/relay/ws` + (account ? '?user=' + account : ''),
       apiRelay: `${location.origin}/relay/fetch?url=`,
       env: {
@@ -438,7 +438,7 @@ const view = (value, locks) => ({
   created: value.created,
   lastStart: value.lastStart ?? null,
   pluginRuntime: Boolean(value.pluginRuntime),
-  crossplay: Boolean(privateRelay?.crossplay && value.features?.includes('crossplay')),
+  bedrock: Boolean(privateRelay?.bedrock && selectedFeatures(value.features).includes('bedrock')),
   lastExport: value.lastExport ?? null,
   folder: value.mirror ? { name: value.mirror.name } : null,
   running: locks.has(serverLock(value.id)),
@@ -474,13 +474,13 @@ function configurePlugin(items, record, { ram, cpu, grants, enabled }) {
 }
 export const plugins = {
   async features(id) {
-    return { enabled:(await meta(id)).features ?? [], crossplay:Boolean(privateRelay?.crossplay) };
+    return { enabled:selectedFeatures((await meta(id)).features), bedrock:Boolean(privateRelay?.bedrock) };
   },
   setFeatures(id, features, upgrade) {
     return exclusive(id, () => updateMeta(id, value => {
       if (!value.pluginRuntime && !upgrade) throw Error('Hãy xác nhận chuyển phiên bản máy chủ.');
       if (!features.every(key=>catalog.some(p=>p.id===key))) throw Error('Plugin không hợp lệ.');
-      if (features.includes('crossplay') && !privateRelay?.crossplay && !value.features?.includes('crossplay')) {
+      if (features.includes('bedrock') && !privateRelay?.bedrock && !selectedFeatures(value.features).includes('bedrock')) {
         throw Error('Relay chưa bật kết nối Bedrock.');
       }
       builtinCommands(features,value.webPlugins);
@@ -870,18 +870,16 @@ async function launch(value, { resources, tunnelTicket, relay, compiledModule, l
     log:(key, text) => onOutput('[Plugin ' + key + '] ' + text + '\n'),
     status:detail => onEvent({event:'plugin-status', ...detail}),
   });
-  const features = value.features ?? [];
+  const features = selectedFeatures(value.features);
   const commands = builtinCommands(features);
   const env = {
     ACLOUD_PLUGIN_COMMANDS:[...commands,...host.commands].join(','),
     ACLOUD_BUILTINS:features.join(','),
   };
-  if (features.includes('crossplay') && privateRelay?.crossplay) {
-    env.ACLOUD_CROSSPLAY = privateRelay.crossplay;
-    env.SOULSHALE_MULTIVERSION__VERSIONS = 'all';
-  }
+  if (features.includes('bedrock') && privateRelay?.bedrock) env.ACLOUD_BEDROCK = '1';
+  env.ACLOUD_VERSIONS = features.includes('versions') ? '1' : '0';
   if (features.length) onOutput('[Acloud] ' + catalog.filter(p=>features.includes(p.id) &&
-    (p.id !== 'crossplay' || env.ACLOUD_CROSSPLAY)).map(p=>p.name).join(' · ') + '\n');
+    (p.id !== 'bedrock' || env.ACLOUD_BEDROCK)).map(p=>p.name).join(' · ') + '\n');
   if (tunnelTicket) env.SOULSHALE_TUNNEL_TICKET = tunnelTicket;
   onEvent({ event:'preparing', stage:'worker' });
   server = await startServer({

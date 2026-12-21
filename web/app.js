@@ -281,6 +281,16 @@ function metrics(event) {
   text('last-stat', stats.length + ' lần cập nhật gần nhất · ' + stamp() +
     '. Số liệu tạm ngưng khi máy chủ nghỉ.');
 }
+let bedrockPort = 0;
+function showBedrock() {
+  const address = $('address').textContent;
+  $('crossplay-address').hidden = !address || !current?.bedrock;
+  if (address && current?.bedrock) {
+    text('crossplay-address', bedrockPort ?
+      'Bedrock · ' + address.split(':')[0] + ' · Cổng ' + bedrockPort :
+      'Bedrock · Đang kết nối lại với relay…');
+  }
+}
 function tunnel(state, address, message) {
   const labels = { connecting:'Đang kết nối…', offline:'Relay ngoại tuyến', reconnecting:'Đang kết nối lại…', captcha:'Cần xác minh' };
   const ready = state === 'online' && address;
@@ -290,11 +300,8 @@ function tunnel(state, address, message) {
   text('relay-state', ready ? '' : labels[state] ?? 'Có sau khi khởi động');
   if (message) print(message, true);
   $('copy-address').disabled = !ready;
-  $('crossplay-address').hidden = !(ready && current?.crossplay);
-  if (ready && current?.crossplay) {
-    const host = address.split(':')[0];
-    text('crossplay-address','Bedrock · ' + host + ' · Cổng 19132  /  Java đa phiên bản · ' + host + ':25566');
-  }
+  if (!ready) bedrockPort = 0;
+  showBedrock();
 }
 function resetStats() {
   stats = [];
@@ -454,6 +461,7 @@ function onEvent(e) {
       controls();
       break;
     case 'captcha': captcha(e.url); break;
+    case 'bedrock': bedrockPort = e.port; showBedrock(); break;
     case 'tunnel':
       if (e.state !== 'captcha') captcha('');
       tunnel(e.state, e.address, e.message);
@@ -798,7 +806,7 @@ async function init() {
     if (!response.ok) throw new Error('Không thể tải tài khoản. Hãy đăng nhập lại.');
     const config = await response.json();
     if (!config.user || !config.fingerprint) throw new Error('Thiếu cấu hình relay.');
-    rt.init({ relayFingerprint:config.fingerprint, account:config.user, crossplay:config.crossplay });
+    rt.init({ relayFingerprint:config.fingerprint, account:config.user, bedrock:config.bedrock });
     account = config.user;
     playerDomain = config.domain;
     manageAccount((await import('./access.js')).request);

@@ -11,9 +11,16 @@ export const catalog = [
     info:'Dùng tài khoản đã xác thực. Chủ máy chủ quản lý danh sách cho phép bằng /ac auth add <tên>, remove <tên>, list, on hoặc off. Tắt plugin vẫn giữ danh sách. Không nhập mật khẩu trong game.' },
   { id:'shop', name:'AcloudShop', commands:['shop','buy'],
     info:'Mua bánh mì, đuốc, gỗ sồi, sắt và kim cương bằng xu. Dùng /ac shop xem giá và /ac buy bread 2 để mua. Cần AcloudEconomy.' },
-  { id:'crossplay', name:'Geyser + ViaVersion', commands:[],
-    info:'Dùng cùng tên miền máy chủ. Bedrock nhập cổng 19132 và đăng nhập Xbox. Java dùng cổng 25566 qua ViaVersion. Cổng Java trực tiếp vẫn hoạt động.' },
+  { id:'versions', name:'AcloudVersions · Java', commands:[],
+    info:'Hỗ trợ nhiều phiên bản như ViaVersion bằng Rust WASM. Các bản Java được hỗ trợ từ 1.20 đến 26.4.1 dùng chung địa chỉ và cổng Java mặc định.' },
+  { id:'bedrock', name:'AcloudBedrock', commands:[],
+    info:'Chơi chung với Java bằng tài khoản Xbox. Rust WASM thay Geyser trên thiết bị này. Dùng tên miền và cổng Bedrock ghi ở Tổng quan sau khi kết nối.' },
 ];
+
+// Expand the original single checkbox without changing stored worlds.
+export function selectedFeatures(value = []) {
+  return [...new Set(value.flatMap(id=>id === 'crossplay' ? ['versions','bedrock'] : [id]))];
+}
 
 export function builtinCommands(features, items = []) {
   if (features.includes('shop') && !features.includes('economy')) throw Error('Bật AcloudEconomy trước khi dùng AcloudShop.');

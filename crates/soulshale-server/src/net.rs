@@ -472,12 +472,13 @@ impl NetState {
         // Bedrock on the Java port: TCP belongs to the Java listener, which hands the Bedrock
         // clients' NetherNet signaling (HTTP) over to the Bedrock frontend.
         let b = &config.server.bedrock;
-        let (http, signaling) = if b.enabled && listen && b.port == p.server_port {
-            let (tx, rx) = tokio::sync::mpsc::channel(256);
-            (Some(tx), Some(rx))
-        } else {
-            (None, None)
-        };
+        let (http, signaling) =
+            if !cfg!(target_os = "wasi") && b.enabled && listen && b.port == p.server_port {
+                let (tx, rx) = tokio::sync::mpsc::channel(256);
+                (Some(tx), Some(rx))
+            } else {
+                (None, None)
+            };
         let net = NetConfig {
             http,
             bind,

@@ -99,16 +99,17 @@ pub(super) fn connect(addr: SocketAddr) -> io::Result<TcpStream> {
         }
         ip => ip.to_string(),
     };
+    open(&host, addr.port())
+}
+
+pub(super) fn bedrock() -> io::Result<TcpStream> {
+    open("acloud-bedrock.invalid", 0)
+}
+
+fn open(host: &str, port: u16) -> io::Result<TcpStream> {
     let mut fd = 0u32;
     // SAFETY: a valid string and a writable descriptor slot for the call.
-    let errno = unsafe {
-        host_connect(
-            host.as_ptr(),
-            host.len(),
-            u32::from(addr.port()),
-            &raw mut fd,
-        )
-    };
+    let errno = unsafe { host_connect(host.as_ptr(), host.len(), u32::from(port), &raw mut fd) };
     if errno != 0 {
         return Err(error(errno));
     }

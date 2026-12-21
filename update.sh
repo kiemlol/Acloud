@@ -8,6 +8,15 @@ relay="$root/tools/web-relay"
 node="$root/bin/node"
 [[ $EUID == 0 && -x $node && -s $relay/accounts.caddy && -s $relay/site/index.html ]] ||
   { echo 'Run as root on a VPS with Acloud already installed.' >&2; exit 1; }
+# Optional public IPv4 for an existing installation moving to WASM Bedrock.
+ip=${1:-}
+if [[ -n $ip ]]; then
+  "$node" -e "if(!require('node:net').isIPv4(process.argv[1]) || process.argv[1]==='0.0.0.0') process.exit(1)" -- "$ip"
+fi
+if grep -q '^CROSSPLAY_SECRET_FILE=' "$root/relay.env" && [[ -z $ip ]]; then
+  echo 'For the migration run bash update.sh YOUR_PUBLIC_IPV4.' >&2
+  exit 1
+fi
 exec 9>"$root/.update.lock"
 flock -n 9 || { echo 'Another update is running.' >&2; exit 1; }
 systemctl is-active --quiet acloud-relay || { echo 'The relay must be running before this update.' >&2; exit 1; }
@@ -32,7 +41,7 @@ done
 "$node" --test
 "$node" site.js
 cmp site/soulshale-web.wasm "$relay/site/soulshale-web.wasm"
-echo 'fcfae32686aa00dd33b36d280212e56731bf71c0a6237a85bee9b4f0eb2f9adb  site/acloud-web.wasm' | sha256sum -c -
+echo 'e908cdf28d37a2219eb0471585395f9624181a384c75ef0cc85df5e8a8493325  site/acloud-web.wasm' | sha256sum -c -
 echo 'de3b2be5ab2cd3d9d19ec0d299540dec8ddfb4b480a81d27b263d57cf16818d2  site/welcome.wasm' | sha256sum -c -
 cp -p "$relay"/{accounts.caddy,key.pem,cert.pem} .
 "$node" --input-type=module -e 'import {openAccounts} from "./accounts.js"; openAccounts(":memory:", "accounts.caddy").close()'
@@ -44,6 +53,7 @@ chmod -R u=rwX,g=rX,o= .
 helper=/usr/local/sbin/acloud-passwd
 backup=$(mktemp -d "$root/backup.XXXXXXXX")
 if [[ -e $helper ]]; then cp -a "$helper" "$backup/previous-passwd"; fi
+cp -p "$root/relay.env" "$backup/relay.env"
 echo "Backup: $backup"
 rollback() {
   trap - ERR INT TERM HUP
@@ -57,10 +67,15 @@ rollback() {
   else
     rm -f "$helper"
   fi
+  cp -p "$backup/relay.env" "$root/relay.env"
   systemctl restart acloud-relay
   exit 1
 }
 trap rollback ERR INT TERM HUP
+if [[ -n $ip ]]; then
+  sed -i '/^CROSSPLAY_SECRET_FILE=/d; /^BEDROCK_IP=/d' "$root/relay.env"
+  printf '\nBEDROCK_IP=%s\n' "$ip" >>"$root/relay.env"
+fi
 mv "$relay" "$backup/web-relay"
 mv "$work/tools/web-relay" "$relay"
 cd "$root"
@@ -74,6 +89,10 @@ for attempt in {1..25}; do
     [[ $(check '') == 302 && $(check 'login.html') == 200 && $(check 'relay/config') == 401 ]] &&
     ss -Hltn 'sport = :25565' | grep -q 25565; then
     trap - ERR INT TERM HUP
+    if grep -q '^CROSSPLAY_SECRET_FILE=' "$backup/relay.env" && systemctl cat acloud-crossplay.service >/dev/null 2>&1; then
+      # Only retire the former shared Java gateway after a healthy upgrade.
+      systemctl disable --now acloud-crossplay.service
+    fi
     echo "Acloud updated. Sign in at https://$host/"
     exit 0
   fi

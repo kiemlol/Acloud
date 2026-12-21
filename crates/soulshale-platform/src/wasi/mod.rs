@@ -6,6 +6,7 @@ pub mod alloc;
 mod brk;
 #[cfg(feature = "browser")]
 mod browser;
+mod datagram;
 pub(crate) mod dylib;
 mod http;
 pub(crate) mod net;

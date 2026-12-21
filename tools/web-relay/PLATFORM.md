@@ -2,8 +2,7 @@
 
 Use this mode for a group of registered users. Each person signs into the HTTPS
 site with their own credentials, starts a Java Edition server in their browser
-and shares its address. Players use the unmodified Minecraft client. One IPv4
-address and one TCP listener serve all worlds.
+and shares its address. Players use the unmodified Minecraft client. All Java worlds share one TCP listener. Bedrock uses a separate port per world.
 
 ## Deploy on a dedicated Linux VPS
 
@@ -171,7 +170,8 @@ for logs. New users can register directly from the login page.
 ## Updating the initial systemd deployment
 
 For a machine provisioned with the original Ubuntu installer, stop the
-worlds first. Run `bash update.sh` as root from the deployment branch.
+worlds first. Run `bash update.sh YOUR_PUBLIC_IPV4` as root for the first
+Bedrock upgrade. Use `bash update.sh` for subsequent upgrades.
 This downloads the pinned release, checks the existing dependencies and
 WebAssembly build, tests the relay and generates the site in a staging
 directory. It backs up the affected files under /opt/acloud-relay, updates
@@ -185,7 +185,7 @@ Reload the page after the update and sign in again.
 Stop the server and back up the world before enabling plugins for the first
 time. Accepting the upgrade switches that world to the 26.4.1 WASM build.
 Disabling the plugins keeps this build. Settings are per browser server.
-The five built-ins execute as part of the trusted Rust server. Third-party
+The five gameplay built-ins execute as part of the trusted Rust server. Third-party
 WASM workers retain the separate v1 capability and resource limits.
 
 * Essentials offers `/ac where`, `sethome`, `home`, `setspawn` and `spawn`.
@@ -205,35 +205,49 @@ WASM workers retain the separate v1 capability and resource limits.
   Disabling the feature leaves the vanilla whitelist intact. No passwords
   are accepted through game chat.
 
-## Optional shared crossplay gateway
+## Browser crossplay
 
-Install on the same Ubuntu amd64 VPS after updating the relay. This script
-downloads pinned Temurin 25, Velocity, Geyser, Floodgate, ViaVersion and
-ViaBackwards releases. It manages the gateway configs and restarts the
-gateway on subsequent runs. Plan a maintenance window for connected players.
+The two optional protocol modules are compiled into the Rust server WASM.
+They use its memory and network workers, outside the untrusted plugin ABI.
+Existing worlds with the former crossplay checkbox get both. Each can be
+switched off separately. No Java runtime, proxy plugin or shared forwarding
+credential is used for player authentication.
 
-```sh
-sudo bash tools/web-relay/crossplay.sh YOUR_PUBLIC_IPV4
-sudo systemctl restart acloud-relay
-sudo journalctl -u acloud-crossplay -n 60
-```
+* AcloudVersions uses soulshale-multiversion on TCP 25565. The selected
+  releases are listed in crates/soulshale-multiversion/src/lib.rs. This
+  build covers Java protocols from 1.20 through 26.4.1. The previous
+  Velocity port 25566 is retired.
+* AcloudBedrock uses soulshale-bedrock for RakNet, NetherNet signaling,
+  WebRTC, Xbox identity verification, encryption and translation. The
+  supported Bedrock releases are 1.26.40–44, 1.26.45, 1.26.50–52,
+  1.26.60–66 and 1.26.70–71. Use the Java hostname and the Bedrock port
+  shown on the dashboard. The client needs an Xbox account. The display
+  name prefix is a dot. UUIDs follow the Floodgate XUID convention.
 
-Allow TCP 25566 for Java via Velocity, TCP and UDP 19132 for Bedrock and
-UDP 19133 for WebRTC. Use the same wildcard DNS hostname as direct Java
-(TCP 25565). A shared gateway ping does not indicate a world is running.
-Enable crossplay for the target world before starting it. Clients must
-preserve the hostname. Joining by IP cannot select a world. Bedrock names
-have a dot prefix. Java online mode and Bedrock login validation stay on.
+For a fresh Ubuntu install the installer sets BEDROCK_IP to the supplied
+public IPv4. When migrating the old shared gateway run
+`sudo bash update.sh YOUR_PUBLIC_IPV4` with no active worlds. The update
+backs up relay.env and disables the old acloud-crossplay systemd service
+after checking the new relay. The old gateway files remain available for
+rollback. Later updates keep the configured address. A manual deployment
+can set BEDROCK_IP in the relay environment. Without it the Bedrock option
+is unavailable. Allow HTTPS to the Minecraft authorization service to fetch
+its OpenID configuration and token keys.
 
-Velocity forwards authenticated connections to loopback TCP 25579 using
-BungeeGuard. Keep both copies of the shared secret private. The relay
-rejects forwarded identities on 25565 and replaces the gateway token with
-a credential bound to the authenticated dashboard account. The gateway
-speaks Java 26.3 (777), also used by this Geyser release. Soulshale's WASM
-adapter handles 26.3 to 26.4.1. Keep the protocol in routing.js and the
-ViaVersion configuration in sync. Test client versions after updates.
+Allow TCP and UDP for BEDROCK_FIRST through BEDROCK_LAST (19132–19999 by
+default) in the provider and OS firewall. The range must be reserved for
+Acloud. Each world occupies one port number for both transports while
+active. UDP probes have no hostname. The registry bedrock-ports.json in
+the relay state directory keeps a stable reservation per account and
+tunnel.key, including across renames and restarts. Back up that file. Do
+not shrink the range across existing allocations. Expand it before the
+868 default reservations run out.
 
-The shared service has a 768 MiB heap and 1500 MiB total memory limit.
-To disable it, stop and disable acloud-crossplay, remove
-CROSSPLAY_SECRET_FILE from /opt/acloud-relay/relay.env and restart
-acloud-relay. Refresh the dashboard after enabling or disabling it.
+The relay authenticates the WebSocket against the live tunnel owner. Its
+binary stream uses a 9-byte header (big-endian u16 payload length, u8 kind,
+IPv4, u16 port). Kind 0 advertises the public address, 1 carries one
+datagram, 2, 3 and 4 open, transfer and close a short signaling connection.
+Replies are limited to observed peers. The relay does not parse game data.
+Disconnecting the control tunnel closes both listeners. Browser reconnects
+restore the allocated port. Players may need to rejoin. Closing or suspending
+the host tab still interrupts play.

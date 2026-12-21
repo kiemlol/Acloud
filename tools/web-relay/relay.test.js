@@ -1,3 +1,4 @@
+import { createSocket } from 'node:dgram';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { generateKeyPairSync, sign } from 'node:crypto';
@@ -49,8 +50,8 @@ async function fixture(t, options = { address: 'play.example.org:25565' }) {
     session: req => req.headers['x-test-id'] ? { user: req.headers['x-test-id'] } : null,
     track() {},
   } : null;
-  const { gateway, minecraft, crossplay } = createRelay({ auth, cert, key: readFileSync(join(dir, 'key')), origin, ...options });
-  for (const listener of [gateway, minecraft, crossplay].filter(Boolean)) {
+  const { gateway, minecraft } = createRelay({ auth, cert, key: readFileSync(join(dir, 'key')), origin, ...options });
+  for (const listener of [gateway, minecraft]) {
     listener.listen(0, '127.0.0.1');
     t.after(() => listener.close());
     await once(listener, 'listening');
@@ -89,7 +90,7 @@ async function fixture(t, options = { address: 'play.example.org:25565' }) {
     assert.equal((await frame(socket, 0x86)).toString('hex'), '0102030405060708');
     return { control: socket, address };
   }
-  return { minecraft, login, open, gateway, crossplay };
+  return { minecraft, login, open, gateway };
 }
 
 test('control session, one-use player streams and reconnect', { timeout: 10000 }, async (t) => {
@@ -242,42 +243,71 @@ test('both addresses route to the same server and consume only one slot', { time
   second.control.destroy();
 });
 
-test('only the authenticated local bridge can forward a profile, scoped to the host owner', {timeout:10000}, async t => {
-  const secret = 'a'.repeat(64);
-  const { gateway, minecraft, crossplay, login, open } = await fixture(t, {
-    domain:'play.example.org', crossplaySecret:secret,
-  });
-  async function config(user) {
-    const res = await fetch('http://127.0.0.1:' + gateway.address().port + '/relay/config', {headers:{'X-Test-Id':user}});
-    return (await res.json()).crossplay;
+test('Bedrock keys use only the Minecraft OpenID endpoints', () => {
+  const root = 'https://authorization.franchise.minecraft-services.net/.well-known/';
+  for (const path of ['keys','openid-configuration']) assert.equal(mojangTarget(root + path).href, root + path);
+  for (const path of ['other','keys?redirect=1','openid-configuration/']) assert.equal(mojangTarget(root + path), null);
+  assert.equal(handshakeHost(handshake('java.test\0ip\0uuid\0[]',2)),null);
+});
+
+test('Bedrock ports belong to live authenticated worlds and survive reconnects', {timeout:10000}, async t => {
+  const dir = mkdtempSync(join(tmpdir(),'bedrock-'));
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  const first = 20000 + Math.floor(Math.random()*3000);
+  const {login,gateway} = await fixture(t,{domain:'play.example.org',bedrock:{
+    ip:'127.0.0.1',first,last:first+1,file:join(dir,'ports.json'),
+  }});
+  const key=generateKeyPairSync('ed25519');
+  const alice=await login('alice',key);
+  const bob=await login('bob');
+  async function open(user,owner) {
+    const url='ws://127.0.0.1:'+gateway.address().port+'/relay/bedrock?user='+user+'&host='+owner.address;
+    const ws=new WebSocket(url,{origin:'https://admin.example.org',headers:{'X-Test-Id':user}});
+    t.after(()=>ws.terminate());
+    const [hello]=await once(ws,'message');
+    assert.deepEqual([...hello.subarray(0,7)],[0,0,0,127,0,0,1]);
+    return {ws,port:hello.readUInt16BE(7)};
   }
-  const { control, address } = await login('alice');
-  const alice = await config('alice');
-  const bob = await config('bob');
-  assert.match(alice,/^[a-f0-9]{64}$/);
-  assert.notEqual(alice, bob);
-  assert.notEqual(alice, secret);
-  const v = n => n < 128 ? [n] : [(n & 127) | 128, n >> 7];
-  function loginBytes(token, ip='192.0.2.1') {
-    const props = JSON.stringify([{name:'bungeeguard-token',value:token}]);
-    const field = Buffer.from([address, ip, 'b'.repeat(32), props].join('\0'));
-    const packet = [0,...v(777),...v(field.length),...field,99,221,2];
-    return Buffer.from([...v(packet.length),...packet,1,0]);
-  }
-  for (const [listener,token] of [[minecraft,alice],[minecraft,secret],[crossplay,bob]]) {
-    const rejected = connect(listener.address().port,'127.0.0.1');
-    rejected.write(loginBytes(token));
-    await once(rejected,'close');
-  }
-  const client = connect(crossplay.address().port,'127.0.0.1');
-  t.after(()=>client.destroy());
-  client.write(loginBytes(secret).subarray(0,1));
-  await once(client,'connect');
-  client.write(loginBytes(secret).subarray(1));
-  const stream = await open('alice');
-  stream.write(Buffer.concat([Buffer.from('SSRSTRM1'),await frame(control,0x84)]));
-  await read(stream,28);
-  const expected = loginBytes(alice,'127.0.0.1');
-  assert.deepEqual(await read(stream,expected.length),expected);
-  control.destroy();
+  await assert.rejects(open('bob',alice));
+  const a=await open('alice',alice);
+  const b=await open('bob',bob);
+  assert.equal(a.port,first);
+  assert.equal(b.port,first+1);
+  await assert.rejects(open('alice',alice));
+  const client=createSocket('udp4');
+  t.after(()=>client.close());
+  client.bind(0,'127.0.0.1');
+  await once(client,'listening');
+  const datagram=once(a.ws,'message');
+  client.send(Buffer.from([1,2,3]),first,'127.0.0.1');
+  const [packet]=await datagram;
+  assert.equal(packet[2],1);
+  assert.equal(packet.readUInt16BE(7),client.address().port);
+  assert.deepEqual([...packet.subarray(9)],[1,2,3]);
+  const reply=once(client,'message');
+  // The other world has never heard from this peer and cannot reply.
+  b.ws.send(packet);
+  await new Promise(resolve=>setTimeout(resolve,30));
+  packet[9]=7;
+  a.ws.send(packet.subarray(0,3));
+  a.ws.send(packet.subarray(3));
+  assert.deepEqual([...(await reply)[0]],[7,2,3]);
+  const opening=once(a.ws,'message');
+  const tcp=connect(first,'127.0.0.1');
+  t.after(()=>tcp.destroy());
+  const [start]=await opening;
+  assert.equal(start[2],2);
+  const request=once(a.ws,'message');
+  tcp.write('signaling');
+  const [chunk]=await request;
+  assert.equal(chunk[2],3);
+  const response=once(tcp,'data');
+  a.ws.send(chunk);
+  assert.equal((await response)[0].toString(),'signaling');
+  const ended=once(a.ws,'close');
+  alice.control.destroy();
+  await ended;
+  await assert.rejects(open('alice',alice));
+  const again=await login('alice',key,false,'renamed');
+  assert.equal((await open('alice',again)).port,first);
 });

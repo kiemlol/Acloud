@@ -1,4 +1,6 @@
-use std::future::{Future, Ready, poll_fn, ready};
+#[cfg(not(feature = "browser"))]
+use std::future::ready;
+use std::future::{Future, poll_fn};
 use std::io;
 use std::net::SocketAddr;
 use std::os::fd::{FromRawFd as _, RawFd};
@@ -18,37 +20,7 @@ const LISTEN_FD: RawFd = 3;
 /// Whether the host's listening socket was taken: there is only one.
 static LISTENER_TAKEN: AtomicBool = AtomicBool::new(false);
 
-/// WASI preview 1 has no UDP: no value of this type exists, [`Network::bind_udp`] fails.
-#[derive(Debug)]
-pub enum UdpSocket {}
-
-/// The methods of tokio's socket the core uses; never called: there is no socket.
-impl UdpSocket {
-    /// Fails: a socket of another process cannot arrive here.
-    pub fn from_std(_socket: blocking::UdpSocket) -> io::Result<Self> {
-        Err(io::ErrorKind::Unsupported.into())
-    }
-
-    /// The local address.
-    pub fn local_addr(&self) -> io::Result<SocketAddr> {
-        match *self {}
-    }
-
-    /// Receives a datagram into `buf`: its length and sender.
-    pub fn recv_from(&self, _buf: &mut [u8]) -> Ready<io::Result<(usize, SocketAddr)>> {
-        match *self {}
-    }
-
-    /// Sends `buf` to `target`.
-    pub fn send_to(&self, _buf: &[u8], _target: SocketAddr) -> Ready<io::Result<usize>> {
-        match *self {}
-    }
-
-    /// Sends `buf` to `target` if the socket can take it now.
-    pub fn try_send_to(&self, _buf: &[u8], _target: SocketAddr) -> io::Result<usize> {
-        match *self {}
-    }
-}
+pub use super::datagram::UdpSocket;
 
 impl Network for Wasi {
     const UDP: bool = false;
@@ -71,8 +43,8 @@ impl Network for Wasi {
         poll_fn(move |_| Poll::Ready(super::browser::connect(addr)))
     }
 
-    fn bind_udp(_addr: SocketAddr) -> impl Future<Output = io::Result<UdpSocket>> + Send {
-        ready(Err(io::ErrorKind::Unsupported.into()))
+    fn bind_udp(addr: SocketAddr) -> impl Future<Output = io::Result<UdpSocket>> + Send {
+        poll_fn(move |_| Poll::Ready(UdpSocket::bind(addr)))
     }
 
     #[cfg(not(feature = "browser"))]
@@ -98,8 +70,8 @@ impl Network for Wasi {
         Err(io::ErrorKind::Unsupported.into())
     }
 
-    fn duplicate_udp(socket: &UdpSocket) -> io::Result<blocking::UdpSocket> {
-        match *socket {}
+    fn duplicate_udp(_socket: &UdpSocket) -> io::Result<blocking::UdpSocket> {
+        Err(io::ErrorKind::Unsupported.into())
     }
 }
 
