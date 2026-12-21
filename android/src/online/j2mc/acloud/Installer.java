@@ -87,6 +87,7 @@ final class Installer {
         server.mkdirs();
         boolean install=!home.isDirectory();
         if (install) work.mkdirs();
+        else checkPolicies(home, true);
         try (BufferedReader r=new BufferedReader(new InputStreamReader(lock,StandardCharsets.UTF_8))) {
             for (String line; (line=r.readLine())!=null;) {
                 check();
@@ -115,12 +116,36 @@ final class Installer {
                     "lib/libc++_shared.so","lib/security/cacerts","conf/security/java.security","lib/libjnidispatch.so"}) {
                 if (!new File(work,path).isFile()) throw new IOException("Thiếu "+path);
             }
+            checkPolicies(work, false);
             Files.move(work.toPath(),home.toPath(),StandardCopyOption.ATOMIC_MOVE);
             for (File f:Objects.requireNonNull(downloads.listFiles())) {
                 if (!f.getName().equals("mojang") && !f.getName().equals("paper")) f.delete();
             }
         }
         return home;
+    }
+    // OpenJDK 21.0.13.1 in runtime.lock. Prior builds used the 100-byte tar
+    // header name instead of the GNU LongLink. Restore only verified originals.
+    private static final String EXPORT_SHA="758b930a526fc670ab7537f8c26321527050a31f5f42149a2dda623c56a0a1a9";
+    private static final String[][] POLICIES={
+        {"unlimited/default_US_export.policy", EXPORT_SHA},
+        {"unlimited/default_local.policy", "8d8a318e6d90dfd7e26612d2b6385aa704f686ca6134c551f8928418d92b851a"},
+        {"limited/default_US_export.policy", EXPORT_SHA},
+        {"limited/default_local.policy", "2b2627548e61316150d47ffc3e6cad465ca05b3cccd4785eb7d21aa7baa0f441"},
+        {"limited/exempt_local.policy", "8c3d7648abcd95a272ce12db870082937f4d7f6878d730d83cb7fbb31eb8b2c9"}
+    };
+    static void checkPolicies(File home,boolean repair) throws Exception {
+        String prefix="conf/security/policy/";
+        int cutoff=100-"./data/data/com.termux/files/usr/lib/jvm/java-21-openjdk/".length();
+        for (String[] policy:POLICIES) {
+            String path=prefix+policy[0];
+            File target=new File(home,path);
+            if (matches(target,policy[1])) continue;
+            File legacy=new File(home,path.substring(0,cutoff));
+            if (!repair || Files.isSymbolicLink(legacy.toPath()) || !matches(legacy,policy[1]))
+                throw new IOException("Tệp bảo mật Java bị thiếu hoặc hỏng · "+policy[0]);
+            Files.move(legacy.toPath(),target.toPath(),StandardCopyOption.ATOMIC_MOVE);
+        }
     }
     private static String field(byte[] b,int start,int size) {
         int end=start;
@@ -155,11 +180,21 @@ final class Installer {
             }
             try (DataInputStream tar=new DataInputStream(new XZInputStream(ar, 100*1024))) {
                 byte[] block=new byte[512], buf=new byte[65536];
+                String longName=null;
                 for (;;) {
                     tar.readFully(block);
                     if (block[0]==0) break;
-                    String name=map(field(block,0,100));
                     long size=Long.parseLong(field(block,124,12),8);
+                    // GNU tar stores long paths as the payload of the preceding L record.
+                    if (block[156]=='L') {
+                        if (size<2 || size>4096 || longName!=null) throw new IOException("Invalid tar path");
+                        tar.readFully(buf,0,(int)size);
+                        longName=field(buf,0,(int)size);
+                        tar.readFully(block,0,(int)((512-size%512)%512));
+                        continue;
+                    }
+                    String name=map(longName!=null ? longName : field(block,0,100));
+                    longName=null;
                     OutputStream target=null;
                     if (name!=null && (block[156]==48 || block[156]==0)) {
                         File out=new File(root,name);

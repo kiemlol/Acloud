@@ -87,3 +87,10 @@ library needs glibc. Manual profiling and Paper configuration files are unchange
 Acloud waits for Paper's completion message or the first completed game tick
 before connecting the relay. If there is no tick 20 or 60 seconds after the
 dashboard plugin starts, copy the latest `[Acloud]` stack sample from Console.
+
+The installer honors GNU tar long file names. Older installations truncated
+the OpenJDK security policy names, leaving Paper waiting for the initial
+Mojang services key request after TLS initialization failed. On the next
+launch the app restores all five names locally after verifying the pinned
+OpenJDK file hashes. Update these hashes with the JDK pin. Run
+`bash test.sh --runtime` to test extraction and migration.
