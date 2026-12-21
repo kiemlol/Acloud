@@ -128,11 +128,10 @@
         <hr><button class="danger" id="remove" data-icon="trash">Xóa máy chủ</button>
       </article>
       <article class="card panel" data-view="plugins" hidden>
-        <h3 data-icon="plug">Plugin tích hợp</h3>
-        <p class="muted">Chọn riêng cho từng máy chủ. Các tính năng này chạy bằng Rust WASM trên thiết bị của bạn và dùng chung RAM của máy chủ.</p>
-        <div id="plugin-catalog"></div>
-        <div class="actions"><button id="plugin-apply" class="primary" data-icon="save">Lưu lựa chọn</button></div>
+        <h3 data-icon="plug">Plugin tích hợp <span id="plugin-total" class="plugin-state"></span></h3>
         <p id="plugin-note" class="muted"></p>
+        <div id="plugin-catalog"></div>
+        <button id="plugin-folder" data-icon="folder" hidden>Mở thư mục plugins</button>
         <hr><h3 data-icon="upload">Plugin WASM bên ngoài</h3>
         <p class="muted">Chọn tệp Acloud WASM v1 (tối đa 1 MiB) hoặc dùng thử Welcome với lệnh <code>/ac hello</code>. Chưa hỗ trợ tệp .jar của Paper và Spigot.</p>
         <div class="actions">
@@ -169,6 +168,15 @@
       <p class="foot" id="hint" data-icon="info">Giữ tab này mở trong khi chơi. Thế giới được lưu trên thiết bị của bạn.</p>
     </section>
   </main>
+  <dialog id="plugin-builtin" aria-labelledby="plugin-title">
+    <h3 id="plugin-title"></h3>
+    <code id="plugin-path"></code>
+    <p id="plugin-info"></p>
+    <code id="plugin-commands"></code>
+    <p id="plugin-message" class="muted"></p>
+    <label class="check" id="plugin-upgrade-builtin" hidden><input type="checkbox" id="plugin-accept"><span>Tôi đồng ý nâng máy chủ từ 26.4 lên 26.4.1. Hãy sao lưu trước khi cài. Gỡ plugin sẽ không hạ phiên bản.</span></label>
+    <div class="actions"><button data-close>Đóng</button><button id="plugin-change" class="primary">Cài đặt</button></div>
+  </dialog>
   <dialog id="plugin-editor" aria-labelledby="plugin-name">
     <h3 id="plugin-name"></h3>
     <p id="plugin-detail" class="muted"></p>

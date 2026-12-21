@@ -8,6 +8,10 @@ import { landscape } from './scene.js';
 const $ = id => document.getElementById(id);
 const all = selector => [...document.querySelectorAll(selector)];
 const icons = {
+  home:'M3 10l9-7 9 7v11h-7v-7h-4v7H3z',
+  coins:'M15 7a6 4 0 1 1-12 0 6 4 0 1 1 12 0M3 7v5a6 4 0 0 0 5 4M15 7v3M21 14a6 4 0 1 1-12 0 6 4 0 1 1 12 0M9 14v4a6 4 0 1 0 12 0v-4',
+  shield:'M12 2l8 3v6c0 5-4 9-8 11-4-2-8-6-8-11V5zM9 12l2 2 4-5',
+  shop:'M3 4h18l1 6a3.4 3.4 0 0 1-6.7 0 3.4 3.4 0 0 1-6.6 0A3.4 3.4 0 0 1 2 10zM4 14v7h16v-7M10 21v-5h4v5',
   plug:'M8 3v6m8-6v6M5 9h14v3a7 7 0 0 1-14 0zM12 19v3',
   search:'M19 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0m-2 6 5 5',
   document:'M14 2H5v20h14V7zM14 2v6h5M9 12h6M9 16h6',
@@ -52,7 +56,8 @@ let restarting = false;
 let stats = [];
 let nextConfig = 0;
 const selected = () => $('server').value;
-const pluginUI = pluginPanel({selected, work, toast, failure, refreshServer:refresh, legacy:() => !current?.pluginRuntime});
+const pluginUI = pluginPanel({selected, work, toast, failure, glyph,
+  openFolder:() => show('files',['plugins']), refreshServer:refresh, legacy:() => !current?.pluginRuntime});
 const resources = () => rt.defaults({
   memoryMiB: Number($('memory').value) || undefined,
   cores: Number($('cores').value) || undefined,
@@ -138,7 +143,7 @@ function drawer(open) {
   $('shade').hidden = !open;
 }
 let loadingConfig = Promise.resolve();
-function show(view) {
+function show(view, path = []) {
   if (page === 'files') filePanel.hide();
   page = view;
   drawer(false);
@@ -155,7 +160,7 @@ function show(view) {
   window.scrollTo(0, 0);
   if (page === 'config') { updateResources(); loadingConfig = loadConfig(); }
   if (page === 'plugins') pluginUI.refresh();
-  if (page === 'files') filePanel.show(selected());
+  if (page === 'files') filePanel.show(selected(),path);
   if (page === 'backups') folderInfo().catch(failure);
 }
 function size(bytes) {
@@ -353,6 +358,9 @@ async function switchServer(id) {
   if (current && !current.running) print('Sẵn sàng khởi động trên thiết bị này.', true);
   text('warning', '');
   $('warning').hidden = true;
+  if (current?.migratePlugins && !current.running) {
+    try { await rt.plugins.migrate(current.id); } catch (error) { failure(error); }
+  }
   if (page === 'config') loadingConfig = loadConfig();
   if (page === 'plugins') pluginUI.refresh();
   if (page === 'files') filePanel.show(selected());

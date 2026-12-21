@@ -160,7 +160,7 @@ export function fileBrowser(size, icon) {
     $(id).onclick = () => { page += step; render(); window.scrollTo(0,0); };
   }
   return {
-    show(id) { server = id; open([]); },
+    show(id, path = []) { server = id; open(path); },
     hide() {
       navigation++;
       rendering++;

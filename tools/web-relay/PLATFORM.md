@@ -184,7 +184,23 @@ Reload the page after the update and sign in again.
 
 Stop the server and back up the world before enabling plugins for the first
 time. Accepting the upgrade switches that world to the 26.4.1 WASM build.
-Disabling the plugins keeps this build. Settings are per browser server.
+Removing the plugins keeps this build. Settings are per browser server.
+
+Open Plugin, select an entry and press Cài đặt. The panel immediately saves
+a registration module such as `plugins/AcloudShop.wasm` in that server's
+browser storage. Mở thư mục plugins opens the actual directory before boot.
+Shop installs Economy if missing. Remove Shop before removing Economy.
+Uninstall removes the matching module but retains shared player data.
+Previously selected built-ins migrate when selecting a stopped server.
+
+Each small WASM file registers a feature and its commands at startup. The
+implementation stays in the shared Rust build. The host checks the server's
+private installation list and compares the bytes with the bundled package
+before instantiating it. Imported files cannot activate themselves. Use
+Cài lại for a missing file. A conflicting file is never overwritten or
+deleted. Regenerate web/builtin-packages.js after changing registrations
+with `node scripts/build-builtin-plugins.mjs` (Node 22+, WABT wat2wasm).
+
 The five gameplay built-ins execute as part of the trusted Rust server. Third-party
 WASM workers retain the separate v1 capability and resource limits.
 

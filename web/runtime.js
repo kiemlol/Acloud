@@ -24,7 +24,8 @@
 // Runs hold Web Locks: `soulshale:server:<id>` (one run, export or import per server across the
 // browser's tabs) and `soulshale:running` (one running server per browser, for the memory).
 
-import { catalog, builtinCommands, selectedFeatures } from './builtins.js';
+import { catalog, builtinCommands } from './builtins.js';
+import { changeBuiltins, checkBuiltins, installedIds, needsMigration, loadBuiltins } from './builtin-install.js';
 import { pluginHost, inspectPlugin } from './plugin-host.js';
 import { checkOptions, fingerprint, maxBytes, maxPlugins } from './plugin-api.js';
 import { loadModule, startServer } from './host.js';
@@ -438,7 +439,8 @@ const view = (value, locks) => ({
   created: value.created,
   lastStart: value.lastStart ?? null,
   pluginRuntime: Boolean(value.pluginRuntime),
-  bedrock: Boolean(privateRelay?.bedrock && selectedFeatures(value.features).includes('bedrock')),
+  migratePlugins: needsMigration(value),
+  bedrock: Boolean(privateRelay?.bedrock && installedIds(value).includes('bedrock')),
   lastExport: value.lastExport ?? null,
   folder: value.mirror ? { name: value.mirror.name } : null,
   running: locks.has(serverLock(value.id)),
@@ -472,21 +474,45 @@ function configurePlugin(items, record, { ram, cpu, grants, enabled }) {
   const conflict = names.find((name, i) => names.indexOf(name) !== i);
   if (conflict) throw Error('Lệnh /ac ' + conflict + ' đã được sử dụng.');
 }
+function builtinIO(value) {
+  const path = name => folderPath(value) + '/plugins/' + name;
+  return {
+    async read(name) {
+      const source = store.handleSource(await store.opfsRoot());
+      const stat = await source.stat(path(name));
+      if (!stat) return null;
+      // An unexpected directory or oversized file is a conflict, never remove it.
+      if (stat.type !== 'file' || stat.size > maxBytes) return new Uint8Array();
+      return new Uint8Array(await new Response(await source.stream(path(name))).arrayBuffer());
+    },
+    write:(name,bytes) => store.writeBytes(path(name),bytes),
+    remove:name => store.remove(path(name)),
+    save:writeMeta,
+  };
+}
+
+function migrateBuiltins(value) {
+  return needsMigration(value) ? changeBuiltins(value,builtinIO(value)) : value;
+}
+
 export const plugins = {
-  async features(id) {
-    return { enabled:selectedFeatures((await meta(id)).features), bedrock:Boolean(privateRelay?.bedrock) };
+  migrate(id) {
+    return exclusive(id, async () => migrateBuiltins(await meta(id)));
   },
-  setFeatures(id, features, upgrade) {
-    return exclusive(id, () => updateMeta(id, value => {
-      if (!value.pluginRuntime && !upgrade) throw Error('Hãy xác nhận chuyển phiên bản máy chủ.');
-      if (!features.every(key=>catalog.some(p=>p.id===key))) throw Error('Plugin không hợp lệ.');
-      if (features.includes('bedrock') && !privateRelay?.bedrock && !selectedFeatures(value.features).includes('bedrock')) {
-        throw Error('Relay chưa bật kết nối Bedrock.');
-      }
-      builtinCommands(features,value.webPlugins);
-      value.features = [...new Set(features)];
-      if (features.length) value.pluginRuntime = true;
-    }));
+  async features(id) {
+    const value = await meta(id);
+    const running = sessions.has(id) || (await heldLocks()).has(serverLock(id));
+    const issues = running ? {} : await checkBuiltins(value,builtinIO(value));
+    return { installed:installedIds(value), issues, bedrock:Boolean(privateRelay?.bedrock) };
+  },
+  changeBuiltin(id, key, action, upgrade = false) {
+    if (!['install','remove'].includes(action)) throw Error('Thao tác không hợp lệ.');
+    return exclusive(id, async () => {
+      const value = await meta(id);
+      await changeBuiltins(value,builtinIO(value), {
+        [action]:key, upgrade, bedrock:Boolean(privateRelay?.bedrock),
+      });
+    });
   },
   async list(id) { return (await meta(id)).webPlugins ?? []; },
   inspect:inspectPlugin,
@@ -504,7 +530,7 @@ export const plugins = {
       value.pluginRuntime = true;
       items.push(record);
       configurePlugin(items, record, options);
-      builtinCommands(value.features ?? [],items);
+      builtinCommands(installedIds(value),items);
       const path = pluginPath(value, record.id);
       const old = await readPlugin(value, record.id);
       if (old && await fingerprint(old) !== hash) throw Error('Đã có tệp khác tại plugins/' + record.id + '.wasm.');
@@ -522,7 +548,7 @@ export const plugins = {
       const record = value.webPlugins?.find(p => p.id === key);
       if (!record || record.hash !== options.hash) throw Error('Danh sách plugin đã thay đổi.');
       configurePlugin(value.webPlugins, record, options);
-      builtinCommands(value.features ?? [],value.webPlugins);
+      builtinCommands(installedIds(value),value.webPlugins);
     }));
   },
   remove(id, key, hash) {
@@ -731,6 +757,7 @@ export async function start(id, { eulaAccepted = false, memoryMiB, cores, tunnel
   try {
     onEvent({ event:'preparing', stage:'files' });
     current = await folderBeforeStart(await meta(id), onEvent);
+    current = await migrateBuiltins(current);
     await acceptEula(current, eulaAccepted);
     await store.remove(`${TMP}/${id}`);
     const [{ module: compiledModule, limits }, selectedRelay] = await Promise.all([
@@ -863,15 +890,14 @@ async function launch(value, { resources, tunnelTicket, relay, compiledModule, l
     }
   };
   const hidden = () => document.visibilityState === 'hidden' && syncMirror();
-  if (value.webPlugins?.some(p => p.enabled)) onEvent({ event:'preparing', stage:'plugins' });
+  if (installedIds(value).length || value.webPlugins?.some(p => p.enabled)) onEvent({ event:'preparing', stage:'plugins' });
+  const { features, commands } = await loadBuiltins(value,builtinIO(value));
   const host = await pluginHost(value.webPlugins ?? [], key => readPlugin(value, key), {
     budget:pluginBudget,
     send:line => session.send(line),
     log:(key, text) => onOutput('[Plugin ' + key + '] ' + text + '\n'),
     status:detail => onEvent({event:'plugin-status', ...detail}),
   });
-  const features = selectedFeatures(value.features);
-  const commands = builtinCommands(features);
   const env = {
     ACLOUD_PLUGIN_COMMANDS:[...commands,...host.commands].join(','),
     ACLOUD_BUILTINS:features.join(','),
