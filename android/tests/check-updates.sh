@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Offline checks. Supply the original APK, two signed test builds and the local stable candidate.
+# Offline checks. Supply the original APK, two signed test builds, the stable candidate and optionally test build 8.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 temp=$(mktemp -d "$PWD/build/update-check.XXXXXXXX")
 trap 'find "$temp" -depth -delete' EXIT
-[[ $# == 4 ]]
+[[ $# == 4 || $# == 5 ]]
 cert=180e59e007d61881d6213526829d83f88ff59c751221f2aa8c872343c3755080
 code=4
 for apk in "$@"; do

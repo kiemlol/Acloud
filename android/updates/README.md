@@ -74,3 +74,16 @@ Keep the stable pointer unchanged until the owner approves publication. The
 The app requests no panel credentials for updates. Manifest downloads are capped
 at 32 KiB and APK downloads at 128 MiB. HTTPS redirects cannot downgrade to HTTP.
 The installer receives a read-only grant for one temporary APK in private cache.
+
+## Paper startup diagnostic build
+
+Use `bash build.sh --test 8` to build 0.3.2-test.8 over 0.3.1 (code 7).
+It uses the isolated test feed. Back up the world before installing. Return to
+the stable channel manually with a later signed stable build (code 9 or higher).
+Do not uninstall or clear app storage.
+
+The Android JVM disables spark's background profiler because its native Linux
+library needs glibc. Manual profiling and Paper configuration files are unchanged.
+Acloud waits for Paper's completion message or the first completed game tick
+before connecting the relay. If there is no tick 20 or 60 seconds after the
+dashboard plugin starts, copy the latest `[Acloud]` stack sample from Console.

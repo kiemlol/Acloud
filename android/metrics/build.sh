@@ -7,5 +7,5 @@ read -r _ url hash < <(grep '^paper ' assets/runtime.lock)
 echo "$hash  $bundle" | sha256sum -c -
 mkdir -p "$tmp"/{api,monitor}
 unzip -qj "$bundle" 'META-INF/libraries/io/papermc/paper/paper-api/*.jar' 'META-INF/libraries/net/kyori/*/*.jar' -d "$tmp/api"
-javac --release 21 -proc:none -cp "$tmp/api/*" -d "$tmp/monitor" metrics/Dashboard.java
+javac --release 21 -proc:none -cp "$tmp/api/*" -d "$tmp/monitor" metrics/Dashboard.java metrics/StartupWatch.java
 jar cf "$tmp/assets/dashboard.jar" -C "$tmp/monitor" . -C metrics plugin.yml

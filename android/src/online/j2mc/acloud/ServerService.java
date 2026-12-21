@@ -118,6 +118,8 @@ public final class ServerService extends Service {
                     "-Xms256m","-Xmx"+ram+"m","-XX:ActiveProcessorCount="+cores,"-XX:-UsePerfData",
                     "-Djava.home="+home,"-Djava.io.tmpdir="+getCacheDir(),"-Duser.home="+world,
                     "-Djava.awt.headless=true","-Dfile.encoding=UTF-8","-Djava.net.preferIPv4Stack=true",
+                    // The bundled Linux async-profiler depends on glibc. Android uses Bionic.
+                    "-Dspark.backgroundProfiler=false",
                     "-Dio.netty.transport.noNative=true","-Djna.boot.library.path="+home+"/lib",
                     "-jar","paper.jar","--nogui","--nojline","--host","127.0.0.1",
                     "--add-plugin",dashboard.getAbsolutePath());
@@ -155,8 +157,12 @@ public final class ServerService extends Service {
                             continue;
                         }
                         if (updateStop!=null) updateStop.observe(line);
-                        log(line);
-                        if (!stopping && since==0 && line.contains("Done (") && line.contains("For help")) {
+                        boolean firstTick=line.equals(PaperStartup.FIRST_TICK);
+                        if (!firstTick) log(line);
+                        if (stopping || since!=0) continue;
+                        if (line.contains("Done preparing level ")) phase("Đã chuẩn bị thế giới · Chờ Paper");
+                        if (PaperStartup.ready(line)) {
+                            if (firstTick) log("Paper đã xử lý tick đầu tiên.");
                             since=SystemClock.elapsedRealtime();
                             address="127.0.0.1:"+PORT;
                             if (bedrockEnabled) {

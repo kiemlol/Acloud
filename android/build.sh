@@ -17,7 +17,10 @@ case "$*" in
   "--test 5"|"--test 6")
     test_build=true
     sed -E 's/android:versionCode="[0-9]+" android:versionName="[^"]+"/android:versionCode="'$2'" android:versionName="0.3.1-test.'$2'"/' AndroidManifest.xml > "$tmp/AndroidManifest.xml" ;;
-  *) echo "Usage: bash build.sh [--test 5|--test 6]" >&2; exit 2 ;;
+  "--test 8")
+    test_build=true
+    sed -E 's/android:versionCode="[0-9]+" android:versionName="[^"]+"/android:versionCode="8" android:versionName="0.3.2-test.8"/' AndroidManifest.xml > "$tmp/AndroidManifest.xml" ;;
+  *) echo "Usage: bash build.sh [--test 5|--test 6|--test 8]" >&2; exit 2 ;;
 esac
 echo "package online.j2mc.acloud; final class BuildChannel { static final boolean TEST = $test_build; }" > "$tmp/BuildChannel.java"
 while read -r name uri hash; do
