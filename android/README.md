@@ -1,9 +1,12 @@
-# Acloud Android 0.2.0 alpha
+# Acloud Android 0.2.1 alpha
 
 A native Java dashboard and a foreground service for one Paper 1.21.4
 build 232 process at a time. The first release targets 64-bit ARM devices
 running Android 9 or newer. Allow at least 2 GiB free for installation,
 the remapping cache and a small world. Larger worlds need additional space.
+
+Version 0.2.1 fixes sign-out so the panel revokes the Android session.
+To revoke older sessions, sign in to the web dashboard and sign out other devices under account security.
 
 [See all five Android screenshots](screenshots/README.md)
 
@@ -26,8 +29,8 @@ The Console trash icon clears the in-memory display only.
 ## Run
 
 1. Stop the server and export a backup before upgrading. Keep the existing
-   app installed to preserve its local data. Install the [signed APK](dist/Acloud-0.2.0-arm64.apk?raw=true)
-   ([SHA-256](dist/Acloud-0.2.0-arm64.apk.sha256)). Create a server via **Máy chủ** or use the default
+   app installed to preserve its local data. Install the [signed APK](dist/Acloud-0.2.1-arm64.apk?raw=true)
+   ([SHA-256](dist/Acloud-0.2.1-arm64.apk.sha256)). Create a server via **Máy chủ** or use the default
    server. Manage heap, processor count, player cap and distance in **Cấu hình**.
 2. For a public Java address, sign in to your existing panel.j2mc.online
    account before starting. Otherwise connect locally to 127.0.0.1:25565.

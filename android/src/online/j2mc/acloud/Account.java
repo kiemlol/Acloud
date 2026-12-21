@@ -42,8 +42,10 @@ final class Account {
         }
     }
     void logout() throws IOException {
+        // The panel checks both the session cookie and its owner's name.
+        String body="{\"user\":"+JSONObject.quote(user)+"}";
         try (Response response=HTTP.newCall(base("/auth/logout").header("Cookie",cookie)
-                .post(RequestBody.create(MediaType.parse("application/json"),"{}")).build()).execute()) {
+                .post(RequestBody.create(MediaType.parse("application/json"),body)).build()).execute()) {
             if (!response.isSuccessful() && response.code()!=401) throw new IOException("Không thể thu hồi phiên.");
         }
     }
