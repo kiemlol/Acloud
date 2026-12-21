@@ -1,0 +1,76 @@
+# Android update draft
+
+The existing 0.3.0 alpha (code 4) has no updater. Back up the server, stop it and
+install the first test APK manually over the original. Keep the original installed.
+Android will retain its private files when the package ID and certificate match.
+The test APKs share the same private data. Android will reject a downgrade.
+
+## Test channel
+
+In the build environment described in the Android README, set KEYSTORE and KS_PASS
+to the existing signing credentials without storing them in the repository.
+Use the original certificate for upgrade testing.
+
+```sh
+bash build.sh --test 5
+cp build/Acloud.apk build/Acloud-5.apk
+bash build.sh --test 6
+cp build/Acloud.apk build/Acloud-6.apk
+python3 updates/test-manifest.py build/Acloud-6.apk https://qa.example.org/Acloud-6.apk > build/test-latest.json
+```
+
+Replace qa.example.org with an isolated HTTPS test host. The generator needs
+apksigner and aapt2 on PATH. It only reads local files and writes JSON to stdout.
+Serve the two files Acloud-6.apk and test-latest.json from the same origin. Use
+a valid TLS certificate trusted by the device. The test app defaults to
+https://localhost:9443/test-latest.json for an isolated device lab.
+To use a different server, open **Cài đặt**, edit the test URL and save it.
+The stable build has no test URL input. Test builds receive only test updates.
+To leave this channel, install an approved stable APK with a higher code manually.
+
+Open test 5 and verify the notice. **Để sau** dismisses this check. **Kiểm tra
+cập nhật** in **Cài đặt** checks again. Choose **Cập nhật ngay**, grant Android's
+per-source permission if needed and confirm the system installer. On a running
+server the app first asks for consent, sends a synchronous Paper save and a stop,
+and requires both log acknowledgements and a clean process exit. A timeout,
+failure or state change cancels the update. If installation is canceled after
+a stop, restart the server manually.
+
+Before shipping, compare content hashes of a world, server.properties, installed
+plugin files and profiles.xml before and after each install. Test cancel, denied
+permission, network loss, same and lower codes, a damaged digest and a differently
+signed package with a matching digest. Test real Paper saves on ARM64, including a
+failed save. Test builds use no trust bypass and have no silent install path.
+
+## Stable channel and approval
+
+The default build is a **local candidate** (code 7, 0.3.1). The only discovery
+URL is https://github.com/kiemlol/Acloud/releases/download/android-stable/latest.json.
+It is independent of the branch, tags and GitHub's “latest release” selection.
+No CI or build step publishes anything. If the asset does not exist, the
+automatic check fails silently. Manual checks report an error.
+
+Keep the stable pointer unchanged until the owner approves publication. The
+[example](stable.example.json) intentionally fails validation. After approval:
+
+1. Verify the candidate package, version, signer and alignment. Run the offline
+   checks from the Android directory with Android Build Tools on PATH.
+   ```sh
+   bash test.sh
+   bash tests/check-updates.sh dist/Acloud-0.3.0-arm64.apk build/Acloud-5.apk build/Acloud-6.apk build/Acloud.apk
+   ```
+   Here build/Acloud.apk must have been made by running bash build.sh without test arguments.
+2. Publish the approved APK as Acloud-0.3.1-arm64.apk on the final android-v0.3.1
+   GitHub Release. Keep prereleases and drafts out of the stable pointer.
+3. Download the exact public asset link over HTTPS without authentication.
+   Verify byte equality to the local APK, apksigner verification, the original
+   signer, package, name and code. Abort on any failure.
+4. Only then prepare latest.json with the verified SHA-256, actual release notes
+   and draft set to false. Archive the old manifest and replace the asset on the
+   fixed android-stable release as the last step. Download it again and check all fields.
+   To stop further offers restore the previous manifest. A device that has already
+   upgraded will require a fix with a higher versionCode.
+
+The app requests no panel credentials for updates. Manifest downloads are capped
+at 32 KiB and APK downloads at 128 MiB. HTTPS redirects cannot downgrade to HTTP.
+The installer receives a read-only grant for one temporary APK in private cache.

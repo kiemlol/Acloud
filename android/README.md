@@ -1,5 +1,7 @@
 # Acloud Android 0.3.0 alpha
 
+> The updater is a draft on a separate branch. See [update channels and testing](updates/README.md). The public download below is the previous alpha.
+
 A native Java dashboard and a foreground service for one Paper 1.21.4
 build 232 process at a time. The first release targets 64-bit ARM devices
 running Android 9 or newer. Allow at least 2 GiB free for installation,

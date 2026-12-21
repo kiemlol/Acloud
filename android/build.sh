@@ -10,6 +10,16 @@ mkdir -p "$out"/{deps,lib/arm64-v8a}
 tmp=$(mktemp -d "$out/jobs.XXXXXXXX")
 trap 'find "$tmp" -depth -delete' EXIT
 mkdir -p "$tmp"/{classes,dex,assets}
+# Stable is the only default. No environment variable or server response selects a channel.
+test_build=false
+case "$*" in
+  "") cp AndroidManifest.xml "$tmp/AndroidManifest.xml" ;;
+  "--test 5"|"--test 6")
+    test_build=true
+    sed -E 's/android:versionCode="[0-9]+" android:versionName="[^"]+"/android:versionCode="'$2'" android:versionName="0.3.1-test.'$2'"/' AndroidManifest.xml > "$tmp/AndroidManifest.xml" ;;
+  *) echo "Usage: bash build.sh [--test 5|--test 6]" >&2; exit 2 ;;
+esac
+echo "package online.j2mc.acloud; final class BuildChannel { static final boolean TEST = $test_build; }" > "$tmp/BuildChannel.java"
 while read -r name uri hash; do
   file="$out/deps/$name.jar"
   [[ -f $file ]] || curl -fsSL --retry 3 "https://repo.maven.apache.org/maven2/$uri" -o "$file"
@@ -28,8 +38,8 @@ cp ../LICENSE "$tmp/assets/LICENSE"
 } > "$tmp/assets/NOTICE"
 "$cc" -O2 -fPIE -pie -Wl,-z,max-page-size=16384 -o "$out/lib/arm64-v8a/libacloud.so" native/launcher.c -ldl
 "$bt/aapt2" compile --dir res -o "$tmp/res.zip"
-"$bt/aapt2" link --manifest AndroidManifest.xml -I "$sdk" --java "$tmp" -A "$tmp/assets" -o "$tmp/unsigned.apk" "$tmp/res.zip"
-javac -encoding UTF-8 -Xlint:-options -source 8 -target 8 -bootclasspath "$sdk:$bt/core-lambda-stubs.jar" -cp "$out/deps/*" -d "$tmp/classes" "$tmp"/online/j2mc/acloud/R.java src/online/j2mc/acloud/*.java
+"$bt/aapt2" link --manifest "$tmp/AndroidManifest.xml" -I "$sdk" --java "$tmp" -A "$tmp/assets" -o "$tmp/unsigned.apk" "$tmp/res.zip"
+javac -encoding UTF-8 -Xlint:-options -source 8 -target 8 -bootclasspath "$sdk:$bt/core-lambda-stubs.jar" -cp "$out/deps/*" -d "$tmp/classes" "$tmp"/online/j2mc/acloud/R.java "$tmp/BuildChannel.java" src/online/j2mc/acloud/*.java
 (cd "$tmp/classes"; zip -q -r "$tmp/classes.jar" .)
 "$bt/d8" --release --min-api 28 --lib "$sdk" --output "$tmp/dex" "$tmp/classes.jar" "$out"/deps/*.jar
 (cd "$tmp/dex"; zip -q "$tmp/unsigned.apk" classes*.dex)

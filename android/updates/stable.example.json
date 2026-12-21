@@ -1,0 +1,9 @@
+{
+  "channel": "stable",
+  "versionCode": 7,
+  "versionName": "0.3.1",
+  "notes": "Kiểm tra và cài bản cập nhật từ Cài đặt. Hỏi trước khi dừng máy chủ để lưu thế giới.",
+  "apkUrl": "https://github.com/kiemlol/Acloud/releases/download/android-v0.3.1/Acloud-0.3.1-arm64.apk",
+  "sha256": "REPLACE_WITH_VERIFIED_DOWNLOADED_APK_SHA256",
+  "draft": true
+}

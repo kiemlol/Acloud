@@ -34,6 +34,8 @@ public final class ServerService extends Service {
     private PowerManager.WakeLock wake;
     volatile boolean stopping;
     private volatile Process javaProcess;
+    private volatile UpdateStop updateStop;
+    private java.util.function.Consumer<Boolean> afterStop;
     private volatile Tunnel relay;
     private volatile Thread connector;
     private String name;
@@ -95,6 +97,7 @@ public final class ServerService extends Service {
     }
     private void runServer(Intent intent) {
         boolean failed=false;
+        int result=-1;
         try {
             File root=getFilesDir();
             String id=intent.getStringExtra("id");
@@ -151,6 +154,7 @@ public final class ServerService extends Service {
                             sampledAt=SystemClock.elapsedRealtime();
                             continue;
                         }
+                        if (updateStop!=null) updateStop.observe(line);
                         log(line);
                         if (!stopping && since==0 && line.contains("Done (") && line.contains("For help")) {
                             since=SystemClock.elapsedRealtime();
@@ -167,6 +171,7 @@ public final class ServerService extends Service {
                     }
                 }
                 int exit=javaProcess.waitFor();
+                result=exit;
                 if (!stopping && (exit!=0 || since==0)) throw new IOException("Paper đã thoát (mã "+exit+"). Xem Console.");
             }
         } catch (Exception e) {
@@ -177,6 +182,7 @@ public final class ServerService extends Service {
             if (javaProcess!=null && javaProcess.isAlive()) javaProcess.destroy();
             if (cross!=null) cross.close();
             boolean error=failed || proxyFailed;
+            boolean saved=!error && updateStop!=null && updateStop.complete(result);
             new Handler(Looper.getMainLooper()).post(()->{
                 if (wake.isHeld()) wake.release();
                 status=error ? "Lỗi · xem Console" : "Đã dừng";
@@ -189,6 +195,7 @@ public final class ServerService extends Service {
                 instance=null;
                 busy.set(false);
                 stopSelf();
+                finishUpdateStop(saved);
             });
         }
     }
@@ -253,6 +260,25 @@ public final class ServerService extends Service {
                 stdin.flush();
             } catch(IOException e) { log("Console · "+e); }
         });
+    }
+    // Called only after consent. Do not use the normal watchdog's forced shutdown for an update.
+    void stopForUpdate(java.util.function.Consumer<Boolean> done) {
+        if (stopping || since==0 || javaProcess==null || !javaProcess.isAlive()) {
+            done.accept(false);
+            return;
+        }
+        afterStop=done;
+        stopping=true;
+        status="Đang lưu thế giới";
+        updateStop=new UpdateStop();
+        new Thread(this::disconnect,"relay-close").start();
+        send("minecraft:save-all flush\nminecraft:stop");
+        new Handler(Looper.getMainLooper()).postDelayed(()->finishUpdateStop(false),90000);
+    }
+    private void finishUpdateStop(boolean ok) {
+        java.util.function.Consumer<Boolean> done=afterStop;
+        afterStop=null;
+        if (done!=null) done.accept(ok);
     }
     void stopServer() {
         if (stopping) return;

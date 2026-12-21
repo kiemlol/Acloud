@@ -16,9 +16,10 @@ import java.util.*;
 import static online.j2mc.acloud.ServerService.*;
 
 public final class MainActivity extends Panel {
+    private AppUpdates updates;
     private final Handler clock=new Handler(Looper.getMainLooper());
-    private static final String[] tabs={"Tổng quan","Console","Plugin","Cấu hình"};
-    private static final int[] icons={R.drawable.ic_grid,R.drawable.ic_terminal,R.drawable.ic_plug,R.drawable.ic_sliders};
+    private static final String[] tabs={"Tổng quan","Console","Plugin","Cấu hình","Cài đặt"};
+    private static final int[] icons={R.drawable.ic_grid,R.drawable.ic_terminal,R.drawable.ic_plug,R.drawable.ic_sliders,R.drawable.ic_gear};
     private ScrollView scroll, terminal;
     private TextView title,state,host,output,bedrockHost;
     private ImageButton copyBedrock;
@@ -43,7 +44,7 @@ public final class MainActivity extends Panel {
         grow(brand,label("Acloud",24,TEXT,true),9);
         brand.addView(action(R.drawable.ic_menu,"Đóng trình đơn",DIM,dialog::dismiss));
         add(panel,brand,0);
-        for (int page:new int[]{0,1,3,2}) {
+        for (int page:new int[]{0,1,3,2,4}) {
             if (page==0 || page==3) {
                 TextView group=label(page==0?"MÁY CHỦ":"QUẢN LÝ",11,DIM,true);
                 group.setLetterSpacing(0.12f); pad(group,12,6); add(panel,group,22);
@@ -123,11 +124,15 @@ public final class MainActivity extends Panel {
         scroll.addView(body);
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         setContentView(root);
+        updates=new AppUpdates(this,saved);
         draw(saved==null?0:saved.getInt("tab"));
+        if (saved==null) updates.check(false);
     }
-    @Override public void onSaveInstanceState(Bundle b) { super.onSaveInstanceState(b); b.putInt("tab",tab); }
-    @Override public void onResume() { super.onResume(); clock.post(tick); }
-    @Override public void onPause() { clock.removeCallbacks(tick); super.onPause(); }
+    @Override public void onSaveInstanceState(Bundle b) { super.onSaveInstanceState(b); b.putInt("tab",tab); updates.save(b); }
+    @Override public void onResume() { super.onResume(); updates.resume(); clock.post(tick); }
+    @Override public void onPause() { updates.pause(); clock.removeCallbacks(tick); super.onPause(); }
+    @Override public void onDestroy() { updates.close(); super.onDestroy(); }
+    boolean canInstall() { return !locked() && instance==null && !updates.installing(); }
     private final Runnable tick=new Runnable() {
         public void run() {
             if ((wasBusy!=busy.get() || wasEditing!=editing) && tab!=1) draw(tab);
@@ -148,6 +153,7 @@ public final class MainActivity extends Panel {
         if (page==1) consolePage();
         if (page==2) pluginPage();
         if (page==3) settings();
+        if (page==4) updates.settings();
         update();
         scroll.scrollTo(0,0);
     }
@@ -333,7 +339,7 @@ public final class MainActivity extends Panel {
         if (request==8) launch();
     }
     private void startPaper() {
-        if (!busy.compareAndSet(false,true)) return;
+        if (updates.installing() || !busy.compareAndSet(false,true)) return;
         synchronized(logs) { logs.setLength(0); logVersion++; }
         try {
             startForegroundService(new Intent(this,ServerService.class).putExtra("id",id).putExtra("name",name())
@@ -454,6 +460,7 @@ public final class MainActivity extends Panel {
     }
     @Override protected void onActivityResult(int request,int code,Intent data) {
         super.onActivityResult(request,code,data);
+        if (updates.result(request,code)) return;
         if (request==10 && code==RESULT_OK && data!=null && data.getData()!=null && !locked()
                 && id.equals(prefs.getString("picker",""))) {
             Uri uri=data.getData();
