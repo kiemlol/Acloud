@@ -50,13 +50,13 @@ class ChannelCheckTest(unittest.TestCase):
     test_url = "https://localhost:9443/test-latest.json"
     help_text = "Cần URL HTTPS kết thúc bằng /test-latest.json."
 
-    def check_channel(self, mode, literals):
+    def check_channel(self, mode, literals, prefix=b"", jumbo=False):
         with tempfile.TemporaryDirectory() as folder:
             strings = Path(folder) / "strings"
-            strings.write_text("\n".join(
-                f'000000: 1a00 0000 |0000: const-string v0, "{value}" // string@0000'
+            strings.write_bytes(prefix + "\n".join(
+                f'000000: 1a00 0000 |0000: const-string{"/jumbo" if jumbo else ""} v0, "{value}" // string@0000'
                 for value in literals
-            ))
+            ).encode("utf-8"))
             script = Path(__file__).resolve().parents[1] / "ci/check-channel.py"
             return subprocess.run([sys.executable, str(script), mode, str(strings)],
                                   capture_output=True, check=False).returncode
@@ -67,6 +67,12 @@ class ChannelCheckTest(unittest.TestCase):
     def test_test_channels_use_test_endpoint(self):
         for mode in ("test", "preview"):
             self.assertEqual(self.check_channel(mode, [self.test_url, self.help_text]), 0)
+
+    def test_modified_utf8_output(self):
+        self.assertEqual(self.check_channel("release", [self.stable], prefix=b"\xc0\x80\n"), 0)
+
+    def test_jumbo_string_instruction(self):
+        self.assertEqual(self.check_channel("release", [self.stable], jumbo=True), 0)
 
     def test_rejects_both_endpoints(self):
         for mode in ("release", "test", "preview"):
