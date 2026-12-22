@@ -1,5 +1,5 @@
 {
   "mode": "release",
-  "versionCode": 13,
-  "notes": "Acloud Android 0.3.3 chuyển các thay đổi của test.12 sang kênh ổn định. Lưu phiên đăng nhập mã hóa trên thiết bị, giữ phiên khi mạng gián đoạn và kiểm tra phiên khi nối lại relay. Cải thiện thời gian đánh thức Java, giữ Wi-Fi và bổ sung cài đặt chạy nền khi về Home, mở Minecraft hoặc tắt màn hình. Bao gồm chuẩn bị bộ nhớ đệm khối và chờ tick đầu tiên trước khi mở relay. Cài đè lên bản chính thức hoặc test.12, giữ nguyên dữ liệu cục bộ. Dừng máy chủ và sao lưu trước khi cập nhật. Chưa xác nhận đầy đủ trên điện thoại thật, TPS khi chơi cùng thiết bị và kết nối người chơi Bedrock thực tế."
+  "versionCode": 14,
+  "notes": "Acloud Android 0.3.4 bổ sung Người chơi, Hiệu suất, Tệp, Sao lưu, Tài khoản và Hướng dẫn. Xem tên người chơi, quản lý whitelist/OP/ban, lịch sử TPS và số liệu tick/chunk/thực thể. Duyệt và xuất tệp, tạo ZIP máy chủ hoặc thế giới, nhập/khôi phục có bản sao tự động và phục hồi khi ứng dụng bị kết thúc giữa chừng. Liên kết thư mục để chép các ZIP sao lưu. Đổi mật khẩu và đăng xuất thiết bị khác qua panel hiện có. Dừng máy chủ và sao lưu ra ngoài trước khi cài đè, không gỡ ứng dụng. Dữ liệu và khóa ký được giữ nguyên. Chưa xác nhận kiểm thử dài hạn với người chơi thật trên điện thoại."
 }

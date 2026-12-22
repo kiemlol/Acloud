@@ -34,7 +34,8 @@ final class FilesHelper {
     // Export world and plugin data only. Never follow plugin-created links or
     // include downloaded runtime jars, caches, session state or tunnel keys.
     static void backup(File server, OutputStream destination) throws IOException {
-        try (ZipOutputStream out=new ZipOutputStream(new BufferedOutputStream(destination))) {
+        RestoreTransaction.recover(server);
+        try (WorldLocks held=WorldLocks.acquire(server); ZipOutputStream out=new ZipOutputStream(new BufferedOutputStream(destination))) {
             out.setLevel(2);
             if (!server.isDirectory() || Files.isSymbolicLink(server.toPath())) throw new IOException("Thiếu thư mục máy chủ.");
             archive(server,"",out,0);
@@ -43,6 +44,7 @@ final class FilesHelper {
     private static void archive(File dir,String prefix,ZipOutputStream out,int depth) throws IOException {
         File[] files=dir.listFiles();
         if (files==null || depth>64) throw new IOException("Không đọc được "+prefix);
+        if (!prefix.isEmpty()) { out.putNextEntry(new ZipEntry(prefix)); out.closeEntry(); }
         for (File file:files) {
             String name=file.getName();
             if (Files.isSymbolicLink(file.toPath()) || name.contains("\\") || name.equals("session.lock")) continue;

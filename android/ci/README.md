@@ -37,7 +37,8 @@ preview use Re-run jobs on the run page or update the request notes.
   Press Reject to stop. Do not approve if the commit, workflow, build tools,
   secrets handling, or artifacts differ from the reviewed request.
 
-The background/session fix shipped as test code 12 and stable 0.3.3 code 13. Use code 14 or higher for a later submission, after checking
+Stable 0.3.3 uses code 13. The management pages are submitted as stable 0.3.4
+with code 14. Use code 15 or higher for a later submission, after checking
 distributed builds.
 Use a higher code than every build that users might already have installed.
 An approved test can be upgraded with the next stable APK manually.

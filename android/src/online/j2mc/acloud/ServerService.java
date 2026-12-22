@@ -22,6 +22,9 @@ public final class ServerService extends Service {
     private volatile boolean proxyFailed;
     private volatile BedrockTunnel bedrock;
     static volatile Readings readings;
+    static volatile PlayerSnapshot playerSnapshot;
+    static volatile long playersAt;
+    static final MetricHistory history=new MetricHistory();
     static Readings currentReadings() {
         return SystemClock.elapsedRealtime()-sampledAt < 12000 ? readings : null;
     }
@@ -81,6 +84,7 @@ public final class ServerService extends Service {
         stopping=false;
         bedrockEnabled=intent.getBooleanExtra("bedrock",false);
         bedrockAddress="";
+        playerSnapshot=null; playersAt=0; readings=null; sampledAt=0; history.clear();
         status="Đang chuẩn bị";
         address="";
         getSystemService(NotificationManager.class).createNotificationChannel(
@@ -115,6 +119,7 @@ public final class ServerService extends Service {
             File root=getFilesDir();
             String id=intent.getStringExtra("id");
             world=folder(this,id);
+            RestoreTransaction.recover(world);
             if (!intent.getBooleanExtra("eula",false)) throw new IOException("Chưa đồng ý EULA.");
             try (InputStream lock=getAssets().open("runtime.lock")) {
                 File home=installer.prepare(root,world,lock);
@@ -170,6 +175,12 @@ public final class ServerService extends Service {
                         if (data!=null) {
                             readings=data;
                             sampledAt=SystemClock.elapsedRealtime();
+                            history.add(sampledAt,data);
+                            continue;
+                        }
+                        if (line.startsWith("@acloud-players ")) {
+                            PlayerSnapshot names=PlayerSnapshot.parse(line);
+                            if (names!=null) { playerSnapshot=names; playersAt=SystemClock.elapsedRealtime(); }
                             continue;
                         }
                         if (updateStop!=null) updateStop.observe(line);
@@ -203,7 +214,19 @@ public final class ServerService extends Service {
         } finally {
             stopping=true;
             disconnect();
-            if (javaProcess!=null && javaProcess.isAlive()) javaProcess.destroy();
+            if (javaProcess!=null && javaProcess.isAlive()) {
+                javaProcess.destroy();
+                boolean interrupted=false;
+                // File and backup operations become available only after Paper really exits.
+                while (javaProcess.isAlive()) {
+                    try {
+                        if (!javaProcess.waitFor(10,TimeUnit.SECONDS)) javaProcess.destroyForcibly();
+                    } catch(InterruptedException e) {
+                        interrupted=true; javaProcess.destroyForcibly();
+                    }
+                }
+                if (interrupted) Thread.currentThread().interrupt();
+            }
             if (cross!=null) cross.close();
             boolean error=failed || proxyFailed;
             boolean saved=!error && updateStop!=null && updateStop.complete(result);
@@ -215,7 +238,7 @@ public final class ServerService extends Service {
                 bedrockAddress="";
                 bedrockEnabled=false;
                 since=0;
-                readings=null;
+                readings=null; playerSnapshot=null; playersAt=0;
                 stopForeground(STOP_FOREGROUND_REMOVE);
                 instance=null;
                 busy.set(false);
@@ -233,6 +256,8 @@ public final class ServerService extends Service {
                 try {
                     // Validate the saved cookie and fetch the current authenticated relay configuration.
                     Account current=session.refresh();
+                    Account shown=account;
+                    if (shown!=null && shown.user.equals(session.user) && shown.cookie.equals(session.cookie)) account=current;
                     if (stopping) return;
                     try (Tunnel t=new Tunnel(Account.HTTP,current.socket,current.pin,name,PORT,
                             new File(getFilesDir(),id+".identity"))) {
@@ -250,8 +275,10 @@ public final class ServerService extends Service {
                 } catch(Account.Expired e) {
                     closeBedrock();
                     if (stopping) return;
-                    new AccountStore(this).clear();
-                    if (account==session) account=null;
+                    Account shown=account;
+                    if (shown!=null && shown.user.equals(session.user) && shown.cookie.equals(session.cookie)) {
+                        new AccountStore(this).clear(); account=null;
+                    }
                     address="127.0.0.1:"+PORT;
                     phase("Phiên đăng nhập hết hạn · Paper vẫn chạy trên thiết bị");
                     log(e.getMessage());

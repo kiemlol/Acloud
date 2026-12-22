@@ -11,7 +11,7 @@ final class SessionCodec {
         ByteArrayOutputStream payload=new ByteArrayOutputStream();
         try (DataOutputStream out=new DataOutputStream(payload)) {
             out.writeUTF(account.user); out.writeUTF(account.pin);
-            out.writeUTF(account.cookie); out.writeBoolean(account.bedrock);
+            out.writeUTF(account.cookie); out.writeBoolean(account.bedrock); out.writeInt(account.serverLimit);
         }
         Cipher cipher=Cipher.getInstance("AES/GCM/NoPadding");
         cipher.init(Cipher.ENCRYPT_MODE,key);
@@ -31,7 +31,11 @@ final class SessionCodec {
             Cipher cipher=Cipher.getInstance("AES/GCM/NoPadding");
             cipher.init(Cipher.DECRYPT_MODE,key,new GCMParameterSpec(128,iv));
             try (DataInputStream data=new DataInputStream(new ByteArrayInputStream(cipher.doFinal(encrypted)))) {
-                return new Account(data.readUTF(),data.readUTF(),data.readUTF(),data.readBoolean());
+                String user=data.readUTF(), pin=data.readUTF(), cookie=data.readUTF();
+                boolean bedrock=data.readBoolean();
+                int limit=data.available()==4?data.readInt():-1;
+                if (data.available()!=0) throw new IOException("Phiên đã lưu không hợp lệ.");
+                return new Account(user,pin,cookie,bedrock,limit);
             }
         }
     }

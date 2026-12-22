@@ -2,6 +2,12 @@ package online.j2mc.dashboard;
 
 import com.destroystokyo.paper.event.server.ServerTickEndEvent;
 import java.io.FileDescriptor;
+import java.io.ByteArrayOutputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
+import java.util.Base64;
+import org.bukkit.World;
+import org.bukkit.entity.Player;
 import java.io.FileOutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
@@ -42,7 +48,24 @@ public final class Dashboard extends JavaPlugin implements Listener {
             long used = (jvm.totalMemory() - jvm.freeMemory()) >> 20;
             int online = Bukkit.getOnlinePlayers().size();
             double tps = Bukkit.getTPS()[0];
-            pipe.println("@acloud-metrics " + used + " " + online + " " + tps);
+            int chunks=0, entities=0;
+            for (World world:Bukkit.getWorlds()) {
+                chunks+=world.getChunkCount(); entities+=world.getEntityCount();
+            }
+            pipe.println("@acloud-metrics " + used + " " + online + " " + tps + " " +
+                Bukkit.getAverageTickTime() + " " + chunks + " " + entities + " " + (jvm.totalMemory() >> 20));
+            try {
+                ByteArrayOutputStream bytes=new ByteArrayOutputStream();
+                DataOutputStream names=new DataOutputStream(bytes);
+                names.writeInt(Math.min(256,online));
+                int sent=0;
+                for (Player player:Bukkit.getOnlinePlayers()) {
+                    if (sent++==256) break;
+                    names.writeUTF(player.getName());
+                }
+                names.flush();
+                pipe.println("@acloud-players " + Base64.getEncoder().encodeToString(bytes.toByteArray()));
+            } catch(IOException impossible) { /* in-memory stream */ }
         }, 1L, 40L);
     }
 }

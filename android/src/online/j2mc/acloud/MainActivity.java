@@ -17,9 +17,10 @@ import static online.j2mc.acloud.ServerService.*;
 
 public final class MainActivity extends Panel {
     private AppUpdates updates;
+    private ManagementPages management;
     private final Handler clock=new Handler(Looper.getMainLooper());
-    private static final String[] tabs={"Tổng quan","Console","Plugin","Cấu hình","Cài đặt"};
-    private static final int[] icons={R.drawable.ic_grid,R.drawable.ic_terminal,R.drawable.ic_plug,R.drawable.ic_sliders,R.drawable.ic_gear};
+    private static final String[] tabs={"Tổng quan","Console","Plugin","Cấu hình","Cài đặt","Người chơi","Hiệu suất","Tệp","Sao lưu","Tài khoản","Hướng dẫn"};
+    private static final int[] icons={R.drawable.ic_grid,R.drawable.ic_terminal,R.drawable.ic_plug,R.drawable.ic_sliders,R.drawable.ic_gear,R.drawable.ic_users,R.drawable.ic_pulse,R.drawable.ic_folder,R.drawable.ic_archive,R.drawable.ic_gear,R.drawable.ic_info};
     private ScrollView scroll, terminal;
     private TextView title,state,host,output,bedrockHost;
     private ImageButton copyBedrock;
@@ -44,7 +45,7 @@ public final class MainActivity extends Panel {
         grow(brand,label("Acloud",24,TEXT,true),9);
         brand.addView(action(R.drawable.ic_menu,"Đóng trình đơn",DIM,dialog::dismiss));
         add(panel,brand,0);
-        for (int page:new int[]{0,1,3,2,4}) {
+        for (int page:new int[]{0,1,5,6,3,2,7,8,9,10,4}) {
             if (page==0 || page==3) {
                 TextView group=label(page==0?"MÁY CHỦ":"QUẢN LÝ",11,DIM,true);
                 group.setLetterSpacing(0.12f); pad(group,12,6); add(panel,group,22);
@@ -124,6 +125,8 @@ public final class MainActivity extends Panel {
         scroll.addView(body);
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         setContentView(root);
+        management=new ManagementPages(this);
+        management.restore(saved);
         updates=new AppUpdates(this,saved);
         draw(saved==null?0:saved.getInt("tab"));
         if (saved==null) updates.check(false);
@@ -135,10 +138,10 @@ public final class MainActivity extends Panel {
             }
         });
     }
-    @Override public void onSaveInstanceState(Bundle b) { super.onSaveInstanceState(b); b.putInt("tab",tab); updates.save(b); }
+    @Override public void onSaveInstanceState(Bundle b) { super.onSaveInstanceState(b); b.putInt("tab",tab); updates.save(b); management.save(b); }
     @Override public void onResume() { super.onResume(); updates.resume(); if (tab==3) draw(3); clock.post(tick); }
     @Override public void onPause() { updates.pause(); clock.removeCallbacks(tick); super.onPause(); }
-    @Override public void onDestroy() { updates.close(); super.onDestroy(); }
+    @Override public void onDestroy() { updates.close(); management.close(); super.onDestroy(); }
     boolean canInstall() { return !locked() && instance==null && !updates.installing(); }
     private final Runnable tick=new Runnable() {
         public void run() {
@@ -148,6 +151,7 @@ public final class MainActivity extends Panel {
         }
     };
     private void draw(int page) {
+        page=Math.max(0,Math.min(tabs.length-1,page));
         tab=page;
         wasBusy=busy.get();
         wasEditing=editing;
@@ -161,6 +165,7 @@ public final class MainActivity extends Panel {
         if (page==2) pluginPage();
         if (page==3) settings();
         if (page==4) updates.settings();
+        if (page>=5) management.show(page);
         update();
         scroll.scrollTo(0,0);
     }
@@ -174,6 +179,7 @@ public final class MainActivity extends Panel {
         return String.format(Locale.ROOT,"%02d:%02d:%02d",n/3600,n/60%60,n%60);
     }
     private void update() {
+        if (management!=null) management.update();
         enable(selector,!locked()); enable(create,!locked());
         if (tab==0) {
             boolean live=since!=0;
@@ -484,7 +490,50 @@ public final class MainActivity extends Panel {
                     startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"),9);
                 }).show();
     }
-    private interface Task { void run() throws Exception; }
+    String currentId() { return id; }
+    File currentServer() { return folder(this,id); }
+    int currentPage() { return tab; }
+    String pageTitle(int page) { return tabs[page]; }
+    int selectedRam() { return ram(); }
+    int selectedCores() { return cores(); }
+    String serverElapsed() { return elapsed(); }
+    boolean managementLocked() { return locked(); }
+    void showLogin() { login(); }
+    void showLogout() { logout(); }
+    void navigate(int page) { draw(page); }
+    void redraw() { draw(tab); }
+    void restoreGameSettings(File server) throws IOException {
+        java.util.Properties properties=new java.util.Properties();
+        File file=new File(server,"server.properties");
+        if (!file.isFile()) return;
+        try (InputStream in=new FileInputStream(file)) {properties.load(in);}
+        SharedPreferences.Editor editor=prefs.edit();
+        for (String[] item:new String[][]{{"max-players","players","1","32"},{"view-distance","view","2","12"}}) {
+            try {
+                int value=Integer.parseInt(properties.getProperty(item[0],""));
+                editor.putInt(key(item[1]),Math.max(Integer.parseInt(item[2]),Math.min(Integer.parseInt(item[3]),value)));
+            } catch(NumberFormatException ignored) {}
+        }
+        editor.apply();
+    }
+    void managementTask(Task task) {
+        final String selected=id;
+        final long deadline=SystemClock.elapsedRealtime()+60000;
+        new Runnable() {
+            public void run() {
+                if (isDestroyed()) return;
+                if (!selected.equals(id)) { toast("Máy chủ đã thay đổi. Hãy chọn lại thao tác."); return; }
+                if (busy.get()) { toast("Hãy dừng máy chủ trước khi thay đổi dữ liệu hoặc tài khoản."); return; }
+                if (editing) {
+                    if (SystemClock.elapsedRealtime()<deadline) clock.postDelayed(this,250);
+                    else toast("Thao tác trước chưa xong. Hãy thử lại sau.");
+                    return;
+                }
+                background(task);
+            }
+        }.run();
+    }
+    interface Task { void run() throws Exception; }
     private void background(Task work) {
         if (locked()) return;
         editing=true;
@@ -498,6 +547,7 @@ public final class MainActivity extends Panel {
     @Override protected void onActivityResult(int request,int code,Intent data) {
         super.onActivityResult(request,code,data);
         if (updates.result(request,code)) return;
+        if (management.result(request,code,data)) return;
         if (request==10 && code==RESULT_OK && data!=null && data.getData()!=null && !locked()
                 && id.equals(prefs.getString("picker",""))) {
             Uri uri=data.getData();
@@ -575,7 +625,7 @@ public final class MainActivity extends Panel {
             else {
                 id=ids.get(index); prefs.edit().putString("current",id).apply();
                 synchronized(logs) { logs.setLength(0); logVersion++; }
-                status="Đã dừng"; draw(0);
+                status="Đã dừng"; history.clear(); draw(0);
             }
         }).show();
     }
@@ -592,7 +642,7 @@ public final class MainActivity extends Panel {
                 if (create) {
                     id=UUID.randomUUID().toString(); ids.add(id);
                     synchronized(logs) { logs.setLength(0); logVersion++; }
-                    status="Đã dừng";
+                    status="Đã dừng"; history.clear();
                 }
                 prefs.edit().putStringSet("servers",ids).putString(key("name"),value).putString("current",id).apply();
                 draw(0);

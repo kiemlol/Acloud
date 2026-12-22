@@ -1,0 +1,10 @@
+{
+  "channel": "stable",
+  "versionCode": 13,
+  "versionName": "0.3.3",
+  "notes": "Acloud Android 0.3.3 chuyển các thay đổi của test.12 sang kênh ổn định. Lưu phiên đăng nhập mã hóa trên thiết bị, giữ phiên khi mạng gián đoạn và kiểm tra phiên khi nối lại relay. Cải thiện thời gian đánh thức Java, giữ Wi-Fi và bổ sung cài đặt chạy nền khi về Home, mở Minecraft hoặc tắt màn hình. Bao gồm chuẩn bị bộ nhớ đệm khối và chờ tick đầu tiên trước khi mở relay. Cài đè lên bản chính thức hoặc test.12, giữ nguyên dữ liệu cục bộ. Dừng máy chủ và sao lưu trước khi cập nhật. Chưa xác nhận đầy đủ trên điện thoại thật, TPS khi chơi cùng thiết bị và kết nối người chơi Bedrock thực tế.",
+  "apkUrl": "https://github.com/kiemlol/Acloud/releases/download/android-v0.3.3/Acloud-0.3.3-arm64.apk",
+  "sha256": "a313bac0aad9b0dfacebaa832d8c6407796a444339cd6f801c42b71a4ffecc52",
+  "draft": false,
+  "prerelease": false
+}

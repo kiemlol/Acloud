@@ -43,7 +43,8 @@ public class PluginTest {
         FilesHelper.backup(server,new FileOutputStream(backup));
         try (ZipFile zip=new ZipFile(backup)) {
             if (zip.getEntry("paper.jar")!=null || zip.getEntry("plugins/Test-1.0.jar")==null ||
-                    zip.getEntry("server.properties")==null || zip.size()!=3) throw new AssertionError();
+                    zip.getEntry("server.properties")==null || zip.getEntry("plugins/")==null ||
+                    zip.getEntry("plugins/link/")!=null || zip.stream().filter(entry->!entry.isDirectory()).count()!=3) throw new AssertionError();
         }
         System.out.println("Backup excludes symlinks and server binaries");
         System.out.println("Plugin installation, conflicts, invalid archives and configuration OK");

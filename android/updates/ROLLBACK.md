@@ -1,0 +1,32 @@
+# Android fallback before 0.3.4
+
+The owner requested a preserved 0.3.3 fallback before releasing 0.3.4. Keep the
+original release and tag. No replacement APK is uploaded over these assets.
+
+- Version 0.3.3, versionCode 13, package online.j2mc.acloud.
+- Source tag android-v0.3.3 points to 4eaefc44db1beb3a63b7068aa2a76b88c3689422.
+- APK https://github.com/kiemlol/Acloud/releases/download/android-v0.3.3/Acloud-0.3.3-arm64.apk
+- APK SHA-256 a313bac0aad9b0dfacebaa832d8c6407796a444339cd6f801c42b71a4ffecc52.
+- The saved manifest is previous-stable-0.3.3.json in this directory. It is a
+  historical copy and is not the live update pointer.
+- Original signer SHA-256 180e59e007d61881d6213526829d83f88ff59c751221f2aa8c872343c3755080.
+
+A verified copy of the APK, checksum, source archive, release metadata and stable
+manifest was also saved in the development workspace. The GitHub release and tag
+provide the durable source of truth if that workspace is unavailable.
+
+Android rejects code 13 over installed code 14. Restoring the old stable manifest
+can stop further update offers but cannot downgrade devices that already
+installed 0.3.4. Do not ask users to uninstall or clear app data to go back.
+
+If rollback is needed, prepare a separate topic branch from the maintained
+Android branch, restore the 0.3.3 application code, keep the package ID and
+original signing certificate, and assign a fresh release name and code above
+all distributed builds. With code 14 as the latest installed code, use at least
+code 15. Inspect and test the preserved session/world/plugin data, then follow
+the normal signing and publication approvals. Do not publish a rollback build
+until the owner requests it.
+
+Before installing an update, each device operator should export its own server
+ZIP. The application/source fallback does not contain worlds from user phones.
+The Paper 1.21.4 runtime pins and world layout remain unchanged in 0.3.4.

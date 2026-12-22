@@ -1,6 +1,6 @@
-# Acloud Android 0.3.3
+# Acloud Android 0.3.4
 
-> Stable 0.3.3 (code 13) includes the test.12 changes. Stable users can use **Cài đặt → Kiểm tra cập nhật**. Test.12 users install the signed stable APK over the existing app to return to the stable channel. See [update channels and testing](updates/README.md).
+> This source prepares stable 0.3.4 (code 14). The published fallback remains [0.3.3](https://github.com/kiemlol/Acloud/releases/tag/android-v0.3.3) until the owner approves publication. Keep the existing app installed when upgrading. See [updates](updates/README.md) and [rollback](updates/ROLLBACK.md).
 
 A native Java dashboard and a foreground service for one Paper 1.21.4
 build 232 process at a time. The first release targets 64-bit ARM devices
@@ -11,7 +11,7 @@ the remapping cache and a small world. Larger worlds need additional space.
 
 ## Dashboard
 
-Use the top-left menu to open Console, Plugin or Cấu hình. Use the server
+Use the top-left menu to open the management pages listed below. Use the server
 selector or the plus button to switch profiles or create a server while
 stopped. The dashboard uses the same landscape (rendered from web/scene.js)
 and vector paths (from web/app.js) as the browser dashboard.
@@ -28,8 +28,8 @@ The Console trash icon clears the in-memory display only.
 ## Run
 
 1. Stop the server and export a backup before upgrading. Keep the existing
-   app installed to preserve its local data. Install the [signed APK](https://github.com/kiemlol/Acloud/releases/download/android-v0.3.3/Acloud-0.3.3-arm64.apk)
-   ([SHA-256](https://github.com/kiemlol/Acloud/releases/download/android-v0.3.3/Acloud-0.3.3-arm64.apk.sha256)). Create a server via **Máy chủ** or use the default
+   app installed to preserve its local data. Install the [signed APK](https://github.com/kiemlol/Acloud/releases/download/android-v0.3.4/Acloud-0.3.4-arm64.apk)
+   ([SHA-256](https://github.com/kiemlol/Acloud/releases/download/android-v0.3.4/Acloud-0.3.4-arm64.apk.sha256)). Create a server via **Máy chủ** or use the default
    server. Manage heap, processor count, player cap and distance in **Cấu hình**.
 2. For a public Java address, sign in to your existing panel.j2mc.online
    account before starting. Otherwise connect locally to 127.0.0.1:25565.
@@ -61,7 +61,8 @@ The Console trash icon clears the in-memory display only.
    settings and plugin data. It excludes caches, logs, downloaded server
    binaries, the Java installation and relay identity. Backups can contain
    private player and plugin data. Uninstalling the app erases its private
-   files. Restore ZIPs manually on a compatible host.
+   files. Import a compatible data ZIP in **Sao lưu** to restore this profile,
+   or restore it manually on a compatible host.
 
 ## Playing together on Java and Bedrock
 
@@ -121,7 +122,7 @@ Minecraft Java streams over WSS with a pinned inner TLS 1.3 control session
 and Ed25519 proof. The client strips the relay's PROXY v2 header. Plugins
 will see loopback addresses, so avoid IP-based moderation or identification.
 The Android edition uses the Rust cross-play frontend. Support for
-browser WASM plugins, world sync, automatic ZIP restore and multiple Java
+browser WASM plugins, world sync, multiple Java
 versions is outside this release. The pinned Paper build is an older release.
 Review its advisories before exposing a server to untrusted players.
 
@@ -172,7 +173,7 @@ JLI starts. Host JSON is a test-only dependency in tests/dependencies.lock.
 The existing Java and Bedrock relay interoperability checks remain enabled.
 These host checks do not exercise Android Keystore or vendor power management.
 
-For stable 0.3.3, keep the current app installed and install the approved
+For stable 0.3.4, keep the current app installed and install the approved
 APK over it. Sign in once to create the saved session. Allow background operation when
 prompted, return and start the server. Compare foreground, Home, another app,
 Minecraft and screen-off operation for at least ten minutes each. Record TPS,
@@ -182,3 +183,40 @@ Revoke this session from the panel and verify that only a confirmed expiry asks
 for login again. Explicit logout must stay logged out after reopening. Check
 world and plugin data after installing and after a clean stop. Device results
 have not been verified in this environment.
+
+## Management pages
+
+The menu includes Overview, Console, Players, Performance, Configuration, Plugin,
+Files, Backups, Account, Guide and application update settings. Page titles and
+instructions are Vietnamese.
+
+| Page | Android behavior |
+| --- | --- |
+| Players | Online names from the Paper monitor, kick, ban/pardon, OP/deOP and whitelist commands. Paper reports command outcomes in Console. |
+| Performance | Up to 60 service-recorded TPS samples, touch inspection, average tick time, loaded chunks, entities, player count and JVM used/allocated heap. Stale data is shown as unavailable. |
+| Files | Profile-relative folders, search, ordering, pagination, UTF-8 previews capped at 128 KiB and individual file export while stopped. Symbolic links are not opened. |
+| Backups | Local server/world ZIP creation, ZIP export/import, restore with an automatic before-restore backup, deletion of saved ZIPs and copying new ZIPs to a persistently linked SAF folder. |
+| Account | Panel user, authenticated relay limits, Bedrock availability, password changes with cookie rotation, other-device session revocation and explicit logout. |
+| Guide | Linked instructions for hosting, editions, player permissions, performance, background operation, files/plugins, backups, account and APK upgrades. |
+
+Account changes, exports and backups require a stopped server. Read-only file
+previews remain available while running. Player actions are available after the
+first tick. No player names or performance history are sent to the relay. The
+Android performance page measures JVM memory rather than WebAssembly memory.
+
+Full server ZIPs contain server data and plugins. Device CPU/RAM allocation,
+profile identifiers, account sessions and relay identities stay in app-private
+storage. A full restore applies the imported max-player and view-distance
+settings within the dashboard's supported range. A world-only restore keeps
+plugins and other server settings. Directory synchronization copies completed
+ZIP backups into the linked SAF folder while Paper continues to use private
+profile files.
+
+ZIP import permits up to 8 GiB of expanded data and 100,000 entries, with an
+additional check for available space. Use Acloud exports or Java/Paper data ZIPs
+without downloaded runtime binaries and caches. Runtime
+binaries, path traversal and symbolic links are excluded. A staged directory
+swap has a recovery journal, and world session locks are checked before export
+or replacement. The journal recovers a restore interrupted by process death
+before Paper is started again. Backups stored only inside the app disappear if
+the app is uninstalled. Export them to another location.

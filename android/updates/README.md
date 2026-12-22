@@ -44,7 +44,8 @@ failed save. Test builds use no trust bypass and have no silent install path.
 
 ## Stable channel and approval
 
-The stable release is 0.3.3 (code 13). A local build alone does not publish it. The only discovery
+This source prepares stable 0.3.4 (code 14). The published release stays 0.3.3
+(code 13) until publication approval. A local build alone does not publish it. The only discovery
 URL is https://github.com/kiemlol/Acloud/releases/download/android-stable/latest.json.
 It is independent of the branch, tags and GitHub's “latest release” selection.
 Local builds publish nothing. The release workflow publishes only after separate
@@ -61,7 +62,7 @@ Keep the stable pointer unchanged until the owner approves publication. The
    bash tests/check-updates.sh dist/Acloud-0.3.0-arm64.apk build/Acloud-5.apk build/Acloud-6.apk dist/Acloud-0.3.1-arm64.apk build/Acloud-8.apk build/Acloud.apk
    ```
    Here build/Acloud.apk must have been made by running bash build.sh without test arguments.
-2. Publish the approved APK as Acloud-0.3.3-arm64.apk on the final android-v0.3.3
+2. Publish the approved APK as Acloud-0.3.4-arm64.apk on the final android-v0.3.4
    GitHub Release. Keep prereleases and drafts out of the stable pointer.
 3. Download the exact public asset link over HTTPS without authentication.
    Verify byte equality to the local APK, apksigner verification, the original
@@ -103,3 +104,12 @@ The stable build uses the stable manifest and does not retain the test feed
 selection. World, plugins, profiles and the device-local saved session keep
 the same storage locations. Stop the server and export a backup first.
 Actual Android installation and data retention still require device testing.
+
+## Upgrading to 0.3.4
+
+Install the original-key signed code 14 APK over stable code 13 or an older test.
+Stop Paper first and export a server ZIP. World and plugin paths remain the same.
+The saved session format continues to read the 0.3.3 payload and appends optional
+relay-limit metadata that the 0.3.3 decoder can ignore. Backup ZIPs use standard
+Java/Paper files. The 0.3.3 APK, source tag and stable manifest are preserved as
+described in [rollback](ROLLBACK.md).
