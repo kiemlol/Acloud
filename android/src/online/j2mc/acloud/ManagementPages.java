@@ -19,38 +19,37 @@ final class ManagementPages {
     static final int PEOPLE=5, PERFORMANCE=6, FILES=7, BACKUPS=8, ACCOUNT=9, GUIDE=10;
     private static final int EXPORT_FILE=31, EXPORT_BACKUP=32, IMPORT_BACKUP=33, LINK_BACKUP_FOLDER=34, PAGE_SIZE=40;
     private final MainActivity ui;
+    private final FileManager browser;
     private final ExecutorService reader=Executors.newSingleThreadExecutor();
     private final SharedPreferences picker, folders;
-    private String profile="", path="", query="";
-    private boolean descending;
-    private int page, generation, backupPage;
+    private String profile="";
+    private int generation, backupPage;
     private TextView playerSummary, performanceSummary, chartDetail;
-    private LinearLayout playerList, fileList;
+    private LinearLayout playerList;
     private String lastNames="";
     private TpsChart chart;
     private boolean lastLive;
     private Account shownAccount;
     ManagementPages(MainActivity ui) {
-        this.ui=ui; picker=ui.getSharedPreferences("management-picker",Context.MODE_PRIVATE);
+        this.ui=ui; browser=new FileManager(ui); picker=ui.getSharedPreferences("management-picker",Context.MODE_PRIVATE);
         folders=ui.getSharedPreferences("backup-folders",Context.MODE_PRIVATE);
     }
-    void close() { generation++; reader.shutdownNow(); }
+    void close() { browser.close(); generation++; reader.shutdownNow(); }
     void restore(Bundle state) {
+        browser.restore(state);
         if (state==null) return;
-        profile=state.getString("management.profile",""); path=state.getString("management.path","");
-        query=state.getString("management.query","");page=state.getInt("management.page");
-        descending=state.getBoolean("management.descending");backupPage=state.getInt("management.backupPage");
+        profile=state.getString("management.profile","");backupPage=state.getInt("management.backupPage");
     }
     void save(Bundle state) {
-        state.putString("management.profile",profile);state.putString("management.path",path);state.putString("management.query",query);
-        state.putInt("management.page",page);state.putBoolean("management.descending",descending);state.putInt("management.backupPage",backupPage);
+        browser.save(state);
+        state.putString("management.profile",profile);state.putInt("management.backupPage",backupPage);
     }
     void show(int tab) {
         generation++; lastLive=live(); shownAccount=ServerService.account;
-        if (!profile.equals(ui.currentId())) { profile=ui.currentId(); path=""; query=""; page=0; backupPage=0; }
+        if (!profile.equals(ui.currentId())) { profile=ui.currentId(); backupPage=0; }
         if (tab==PEOPLE) players();
         if (tab==PERFORMANCE) performance();
-        if (tab==FILES) files();
+        if (tab==FILES) browser.show();
         if (tab==BACKUPS) backups();
         if (tab==ACCOUNT) account();
         if (tab==GUIDE) guide();
@@ -151,52 +150,6 @@ final class ManagementPages {
             if (points.isEmpty()) chartDetail.setText("Chờ dữ liệu Paper. Mỗi mẫu được lấy sau khoảng 40 tick.");
         }
     }
-    private void files() {
-        LinearLayout tools=section(R.drawable.ic_folder,"Tệp máy chủ");
-        TextView location=ui.label("/"+path,13,LILAC,false); location.setTextIsSelectable(true); ui.add(tools,location,10);
-        LinearLayout navigation=ui.box(true);
-        ui.grow(navigation,ui.button("Thư mục gốc",SOFT,()->{path="";page=0;query="";ui.redraw();}),0);
-        Button up=ui.button("Lên một cấp",SOFT,()->{int slash=path.lastIndexOf('/');path=slash<0?"":path.substring(0,slash);page=0;query="";ui.redraw();});
-        ui.enable(up,!path.isEmpty()); ui.grow(navigation,up,8); ui.add(tools,navigation,10);
-        EditText search=ui.field("Tìm tên trong thư mục",false); search.setText(query); ui.add(tools,search,12);
-        LinearLayout controls=ui.box(true);
-        ui.grow(controls,ui.button("Tìm / làm mới",SOFT,()->{query=search.getText().toString().trim();page=0;loadFiles();}),0);
-        ui.grow(controls,ui.button(descending?"Tên Z–A":"Tên A–Z",SOFT,()->{descending=!descending;page=0;ui.redraw();}),8);
-        ui.add(tools,controls,8);
-        ui.tip(tools,"Dữ liệu nằm trên điện thoại. Có thể xem tệp khi đang chạy; dừng máy chủ để xuất tệp. Liên kết tượng trưng không được mở.");
-        fileList=ui.box(false); ui.add(ui.body,fileList,12); loadFiles();
-    }
-    private void loadFiles() {
-        final int ticket=++generation;
-        final File root=ui.currentServer(); final String selectedPath=path, selectedQuery=query;
-        final boolean order=descending; final LinearLayout target=fileList;
-        target.removeAllViews(); ui.add(target,ui.label("Đang đọc thư mục…",14,DIM,false),8);
-        reader.execute(()->{
-            try {
-                List<ServerFiles.Entry> entries=ServerFiles.list(root,selectedPath,selectedQuery,order);
-                ui.runOnUiThread(()->{
-                    if (ui.isDestroyed() || generation!=ticket || ui.currentPage()!=FILES) return;
-                    target.removeAllViews();
-                    ui.add(target,ui.label(entries.size()+" mục",13,DIM,false),0);
-                    page=Math.min(page,Math.max(0,(entries.size()-1)/PAGE_SIZE));
-                    for (int i=page*PAGE_SIZE;i<Math.min(entries.size(),(page+1)*PAGE_SIZE);i++) {
-                        ServerFiles.Entry entry=entries.get(i);
-                        LinearLayout row=ui.surface(); ui.pad(row,16,16); ui.add(target,row,10);
-                        Button open=ui.button(entry.name,0,()->{
-                            if (entry.directory) { path=entry.path;page=0;query="";ui.redraw(); } else inspect(entry);
-                        });
-                        open.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
-                        ui.decorate(open,entry.directory?R.drawable.ic_folder:R.drawable.ic_document,entry.directory?LILAC:BLUE);
-                        ui.add(row,open,0); ui.add(row,ui.label((entry.directory?"Thư mục":size(entry.size))+" · "+date(entry.modified),12,DIM,false),5);
-                    }
-                    if (entries.isEmpty()) ui.add(target,ui.label("Thư mục trống hoặc không có tên phù hợp.",14,DIM,false),12);
-                    pagination(target,page,entries.size(),()->{page--;loadFiles();},()->{page++;loadFiles();});
-                });
-            } catch(Exception e) { ui.runOnUiThread(()->{
-                if (!ui.isDestroyed() && generation==ticket) { target.removeAllViews();ui.add(target,ui.label("Không đọc được thư mục. "+e.getMessage(),14,RED,false),8); }
-            }); }
-        });
-    }
     private void pagination(LinearLayout parent,int current,int count,Runnable previous,Runnable next) {
         if (count<=PAGE_SIZE) return;
         LinearLayout line=ui.box(true);
@@ -204,24 +157,6 @@ final class ManagementPages {
         ui.enable(back,current>0); ui.enable(forward,(current+1)*PAGE_SIZE<count);
         line.addView(back); ui.grow(line,ui.label("Trang "+(current+1)+" / "+Math.max(1,(count+PAGE_SIZE-1)/PAGE_SIZE),13,DIM,false),8);line.addView(forward);
         ui.add(parent,line,12);
-    }
-    private void inspect(ServerFiles.Entry entry) {
-        File root=ui.currentServer(); String id=ui.currentId();
-        LinearLayout content=ui.box(false); ui.pad(content,18,8);
-        ui.add(content,ui.label(size(entry.size)+" · "+date(entry.modified),12,DIM,false),0);
-        TextView text=ui.label("Đang đọc tệp…",13,TEXT,false);text.setTextIsSelectable(true);
-        text.setTypeface(android.graphics.Typeface.MONOSPACE); ui.add(content,text,10);
-        ScrollView scroll=new ScrollView(ui);scroll.addView(content);
-        AlertDialog dialog=new AlertDialog.Builder(ui).setTitle(entry.name).setView(scroll).setNegativeButton("Đóng",null)
-            .setPositiveButton("Xuất tệp",(d,w)->chooseExport(EXPORT_FILE,entry.path,entry.name)).create();
-        dialog.setOnShowListener(d->ui.enable(dialog.getButton(AlertDialog.BUTTON_POSITIVE),!ui.managementLocked()));dialog.show();
-        reader.execute(()->{
-            String preview;
-            try { preview=ServerFiles.preview(root,entry.path); }
-            catch(Exception e) { preview="Không đọc được tệp. "+e.getMessage(); }
-            String shown=preview==null?"Chưa hỗ trợ xem trước tệp nhị phân này.":preview+(entry.size>ServerFiles.PREVIEW_LIMIT?"\n\nChỉ hiển thị 128 KiB đầu tiên.":"");
-            ui.runOnUiThread(()->{if (!ui.isDestroyed() && dialog.isShowing() && id.equals(ui.currentId())) text.setText(shown);});
-        });
     }
     private File backupDirectory() { return new File(ui.getFilesDir(),"backups/"+ui.currentId()); }
     private void backups() {
@@ -323,6 +258,7 @@ final class ManagementPages {
             Intent.FLAG_GRANT_WRITE_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION|Intent.FLAG_GRANT_PREFIX_URI_PERMISSION),LINK_BACKUP_FOLDER);
     }
     boolean result(int request,int result,Intent data) {
+        if (browser.result(request,result,data)) return true;
         if (request!=EXPORT_FILE && request!=EXPORT_BACKUP && request!=IMPORT_BACKUP && request!=LINK_BACKUP_FOLDER) return false;
         if (result!=Activity.RESULT_OK || data==null || data.getData()==null) return true;
         if (!ui.currentId().equals(picker.getString("profile",""))) {ui.toast("Máy chủ đã thay đổi. Hãy chọn lại thao tác.");return true;}
@@ -406,7 +342,7 @@ final class ManagementPages {
         help("Người chơi và quyền quản trị","Xem danh sách trực tuyến, chạm tên để kick, ban, cấp/thu hồi OP hoặc chỉnh whitelist. OP có quyền quản trị, chỉ cấp cho người tin cậy. Các lệnh có kết quả trong Console. Tên Bedrock thường có dấu chấm ở đầu.",PEOPLE);
         help("TPS và tài nguyên","Mục tiêu là 20 TPS và dưới 50 ms mỗi tick. Xem biểu đồ và chạm để kiểm tra từng mẫu. Giảm tầm nhìn, số người chơi hoặc plugin nặng nếu máy nóng hoặc TPS thấp. RAM Java là heap; Android, runtime và Bedrock còn cần RAM riêng.",PERFORMANCE);
         help("Chạy nền khi mở Minecraft","Cho phép pin không hạn chế trong Cấu hình → Cài đặt chạy nền, bật thông báo và cho phép chạy nền theo hãng điện thoại. Mở Minecraft trên cùng điện thoại có thể làm thiếu RAM hoặc nóng máy. Android vẫn có thể dừng ứng dụng.",3);
-        help("Tệp và plugin","Tệp được lưu riêng cho từng máy chủ. Có thể tìm, sắp xếp, xem tệp văn bản và xuất từng tệp khi máy chủ dừng. Cài plugin Bukkit/Spigot/Paper Java tương thích 1.21.4 trong Plugin. Plugin Java có thể truy cập dữ liệu và mạng trong ứng dụng.",FILES);
+        help("Tệp và plugin","Tệp được lưu riêng cho từng máy chủ. Mở toàn bộ thư mục, sửa/lưu văn bản, tải lên/xuống, đổi tên, tạo và xóa. Khi máy chủ đang chạy, thay đổi chờ Khởi động lại; bản trước được giữ trong Thùng rác. Cài plugin Bukkit/Spigot/Paper Java tương thích 1.21.4 trong Plugin. Plugin Java có thể truy cập dữ liệu và mạng trong ứng dụng.",FILES);
         help("Sao lưu và khôi phục","Dừng máy chủ, tạo bản sao máy chủ hoặc thế giới rồi Xuất ZIP ra ngoài ứng dụng. Khi nhập ZIP Java/Paper, chọn thay toàn bộ máy chủ hoặc chỉ các thế giới. Một bản sao tự động được tạo trước khôi phục. Có thể liên kết thư mục ngoài và đồng bộ các ZIP mới. World của bản web có thể dùng định dạng khác và không tự chuyển thành world Paper.",BACKUPS);
         help("Tài khoản","Xem thông tin relay, đổi mật khẩu hoặc thu hồi phiên các thiết bị khác. World và plugin vẫn nằm trên điện thoại và không đồng bộ theo tài khoản. Mật khẩu không được lưu, phiên được mã hóa bằng Android Keystore.",ACCOUNT);
         help("Cập nhật ứng dụng","Dừng và sao lưu máy chủ trước khi cập nhật. Cài APK có cùng chữ ký và versionCode cao hơn đè lên ứng dụng hiện tại. Không gỡ app hoặc xóa dữ liệu. Bản test dùng manifest riêng và cần cài thủ công bản stable có code cao hơn để về kênh chính thức.",4);

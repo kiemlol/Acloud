@@ -24,7 +24,7 @@ public final class MainActivity extends Panel {
     private ScrollView scroll, terminal;
     private TextView title,state,host,output,bedrockHost;
     private ImageButton copyBedrock;
-    private Button start,selector;
+    private Button restartButton,start,selector;
     private ImageButton create,copy;
     private SharedPreferences prefs;
     private int tab, lastLog=-1;
@@ -139,7 +139,7 @@ public final class MainActivity extends Panel {
         });
     }
     @Override public void onSaveInstanceState(Bundle b) { super.onSaveInstanceState(b); b.putInt("tab",tab); updates.save(b); management.save(b); }
-    @Override public void onResume() { super.onResume(); updates.resume(); if (tab==3) draw(3); clock.post(tick); }
+    @Override public void onResume() { super.onResume(); updates.resume(); if (tab==3 || tab==7) draw(tab); clock.post(tick); }
     @Override public void onPause() { updates.pause(); clock.removeCallbacks(tick); super.onPause(); }
     @Override public void onDestroy() { updates.close(); management.close(); super.onDestroy(); }
     boolean canInstall() { return !locked() && instance==null && !updates.installing(); }
@@ -205,7 +205,8 @@ public final class MainActivity extends Panel {
                 bedrockHost.setText("Bedrock · "+message);
                 enable(copyBedrock,!bed.isEmpty());
             }
-            enable(start,!editing && (!busy.get() || instance!=null && !instance.stopping));
+            enable(start,!editing && (!busy.get() || instance!=null && (!instance.stopping||instance.restarting())));
+            if(restartButton!=null)enable(restartButton,live&&instance!=null&&!instance.stopping);
             updateMetrics(live);
         }
         if ((tab==0 || tab==1) && lastLog!=logVersion) {
@@ -275,9 +276,10 @@ public final class MainActivity extends Panel {
         });
         if (active) { style(start,0xff472532,9,0xff67313e); start.setTextColor(RED); }
         decorate(start,active?R.drawable.ic_stop:R.drawable.ic_play,active?RED:TEXT);
-        Button settings=button(active?"Console":"Cấu hình",0xb636334b,()->draw(active?1:3));
+        Button settings=button(active?"Khởi động lại":"Cấu hình",0xb636334b,()->{if(active)requestRestart();else draw(3);});
+        restartButton=active?settings:null;
         style(settings,0xbb373346,9,0x46ffffff);
-        decorate(settings,active?R.drawable.ic_terminal:R.drawable.ic_gear,TEXT);
+        decorate(settings,active?R.drawable.ic_restart:R.drawable.ic_gear,TEXT);
         for (Button b:new Button[]{start,settings}) {
             b.setTextSize(13); pad(b,width()<360?8:12,8);
             inline(actions,b,b==start?0:8);
@@ -325,6 +327,11 @@ public final class MainActivity extends Panel {
             ()->{ if (account==null) login(); else logout(); }),14);
         tip(body,"RAM hiển thị phần heap của Java. Lưu trữ chung tính cả dữ liệu khác trên thiết bị.");
         tip(body,"Android có thể dừng máy chủ khi quá nóng hoặc thiếu RAM. Hãy dừng máy chủ trước khi đóng ứng dụng.");
+    }
+    void requestRestart(){
+        ServerService current=instance;
+        if(current==null||since==0||current.stopping){toast("Máy chủ chưa sẵn sàng để khởi động lại.");return;}
+        current.restartServer();
     }
     private void launch() {
         if (locked()) return;
@@ -539,7 +546,7 @@ public final class MainActivity extends Panel {
         editing=true;
         draw(tab);
         io.execute(()->{
-            try { work.run(); }
+            try { synchronized(FileWorkspace.class) { flushFilesIfStopped(this,id);work.run(); } }
             catch(Exception e) { runOnUiThread(()->error(e)); }
             finally { runOnUiThread(()->{editing=false; if (!isDestroyed()) draw(tab);}); }
         });

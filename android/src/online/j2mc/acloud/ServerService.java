@@ -43,6 +43,9 @@ public final class ServerService extends Service {
     private volatile Tunnel relay;
     private volatile Thread connector;
     private String name;
+    private final RestartPlan restart=new RestartPlan();
+    private volatile boolean destroyed;
+    private static final class Cycle {boolean error,saved;}
     private File world;
     private static final String CHANNEL="paper";
     static final int NOTIFICATION=31;
@@ -90,7 +93,7 @@ public final class ServerService extends Service {
         getSystemService(NotificationManager.class).createNotificationChannel(
             new NotificationChannel(CHANNEL,"Máy chủ Minecraft",NotificationManager.IMPORTANCE_LOW));
         startForeground(NOTIFICATION,notification());
-        new Thread(()->runServer(intent),"paper-host").start();
+        new Thread(()->host(intent),"paper-host").start();
         return START_NOT_STICKY;
     }
 
@@ -98,7 +101,60 @@ public final class ServerService extends Service {
         if (!id.matches("[a-z0-9-]{1,40}")) throw new IllegalArgumentException("Tên máy chủ không hợp lệ.");
         return new File(context.getFilesDir(),"servers/"+id);
     }
-    private void runServer(Intent intent) {
+    static FileWorkspace workspace(Context context,String id) {
+        File root=folder(context,id);
+        return new FileWorkspace(root,new File(context.getFilesDir(),"file-state/"+id));
+    }
+    static void applyFileSettings(Context context,String id,Set<String> changed) throws IOException {
+        if(!changed.contains("server.properties"))return;
+        File file=new File(folder(context,id),"server.properties");if(!file.isFile()){workspace(context,id).settingsSynced();return;}
+        Properties p=new Properties();try(InputStream in=new FileInputStream(file)){p.load(in);}catch(IllegalArgumentException invalid){throw new IOException("server.properties chứa ký tự escape không hợp lệ. Hãy sửa tệp trước khi khởi động.",invalid);}
+        android.content.SharedPreferences.Editor editor=context.getSharedPreferences("profiles",0).edit();
+        for(String[] setting:new String[][]{{"max-players","players","1","32"},{"view-distance","view","2","12"}})try{
+            int value=Integer.parseInt(p.getProperty(setting[0],""));
+            editor.putInt(id+"."+setting[1],Math.max(Integer.parseInt(setting[2]),Math.min(Integer.parseInt(setting[3]),value)));
+        }catch(NumberFormatException ignored){}
+        if(!editor.commit())throw new IOException("Chưa đồng bộ được cấu hình. Thay đổi vẫn được giữ để thử lại.");
+        workspace(context,id).settingsSynced();
+    }
+    static boolean flushFilesIfStopped(Context context,String id) throws IOException {
+        synchronized(FileWorkspace.class){
+            if(busy.get())return false;
+            applyFileSettings(context,id,workspace(context,id).apply());return true;
+        }
+    }
+    boolean restarting(){return restart.pending();}
+    synchronized void restartServer(){
+        if(stopping||since==0||javaProcess==null||!javaProcess.isAlive())return;
+        restart.request();beginSaveStop();
+        status="Đang lưu thế giới để khởi động lại";
+        UpdateStop token=updateStop;
+        new Handler(Looper.getMainLooper()).postDelayed(()->{synchronized(ServerService.this){
+            if(updateStop==token&&restart.pending()){restart.cancel();log("Đã hủy tự khởi động lại vì chưa xác nhận dừng sạch sau 90 giây.");}
+        }},90000);
+    }
+    private void host(Intent intent) {
+        for(;;){
+            Cycle cycle=new Cycle();runServer(intent,cycle);
+            synchronized(this){
+                if(restart.pending()&&!cycle.saved){cycle.error=true;log("Đã hủy khởi động lại vì chưa xác nhận lưu thế giới và dừng sạch. Xem log lưu thế giới trước khi bật lại.");}
+                if(!destroyed&&restart.next(cycle.saved)){
+                    stopping=false;proxyFailed=false;javaProcess=null;updateStop=null;cross=null;connector=null;relay=null;
+                    since=0;address="";bedrockAddress="";readings=null;sampledAt=0;playerSnapshot=null;playersAt=0;history.clear();
+                    status="Đang khởi động lại";log("Đã lưu và dừng sạch. Đang áp dụng thay đổi và khởi động lại máy chủ.");
+                    continue;
+                }
+                restart.cancel();
+            }
+            new Handler(Looper.getMainLooper()).post(()->{
+                status=cycle.error?"Lỗi · xem Console":"Đã dừng";address="";bedrockAddress="";bedrockEnabled=false;since=0;
+                readings=null;playerSnapshot=null;playersAt=0;stopForeground(STOP_FOREGROUND_REMOVE);
+                instance=null;busy.set(false);stopSelf();finishUpdateStop(cycle.saved);
+            });
+            return;
+        }
+    }
+    private void runServer(Intent intent,Cycle cycle) {
         boolean failed=false;
         int result=-1;
         try {
@@ -120,6 +176,10 @@ public final class ServerService extends Service {
             String id=intent.getStringExtra("id");
             world=folder(this,id);
             RestoreTransaction.recover(world);
+            Set<String> changed=workspace(this,id).apply();applyFileSettings(this,id,changed);
+            android.content.SharedPreferences settings=getSharedPreferences("profiles",0);
+            intent.putExtra("players",settings.getInt(id+".players",intent.getIntExtra("players",6)));
+            intent.putExtra("view",settings.getInt(id+".view",intent.getIntExtra("view",4)));
             if (!intent.getBooleanExtra("eula",false)) throw new IOException("Chưa đồng ý EULA.");
             try (InputStream lock=getAssets().open("runtime.lock")) {
                 File home=installer.prepare(root,world,lock);
@@ -228,23 +288,13 @@ public final class ServerService extends Service {
                 if (interrupted) Thread.currentThread().interrupt();
             }
             if (cross!=null) cross.close();
-            boolean error=failed || proxyFailed;
-            boolean saved=!error && updateStop!=null && updateStop.complete(result);
-            new Handler(Looper.getMainLooper()).post(()->{
-                if (wifi!=null && wifi.isHeld()) wifi.release();
-                if (wake!=null && wake.isHeld()) wake.release();
-                status=error ? "Lỗi · xem Console" : "Đã dừng";
-                address="";
-                bedrockAddress="";
-                bedrockEnabled=false;
-                since=0;
-                readings=null; playerSnapshot=null; playersAt=0;
-                stopForeground(STOP_FOREGROUND_REMOVE);
-                instance=null;
-                busy.set(false);
-                stopSelf();
-                finishUpdateStop(saved);
-            });
+            cycle.error=failed||proxyFailed;
+            cycle.saved=!cycle.error&&updateStop!=null&&updateStop.complete(result);
+            Thread old=connector;
+            if(old!=null&&old.isAlive())try{old.join(15000);}catch(InterruptedException e){Thread.currentThread().interrupt();}
+            if(old!=null&&old.isAlive()){restart.cancel();log("Không khởi động lại khi kết nối relay cũ chưa đóng xong.");}
+            if(wifi!=null&&wifi.isHeld())wifi.release();
+            if(wake!=null&&wake.isHeld())wake.release();
         }
     }
 
@@ -333,25 +383,25 @@ public final class ServerService extends Service {
         });
     }
     // Called only after consent. Do not use the normal watchdog's forced shutdown for an update.
-    void stopForUpdate(java.util.function.Consumer<Boolean> done) {
+    synchronized void stopForUpdate(java.util.function.Consumer<Boolean> done) {
         if (stopping || since==0 || javaProcess==null || !javaProcess.isAlive()) {
             done.accept(false);
             return;
         }
-        afterStop=done;
-        stopping=true;
-        status="Đang lưu thế giới";
-        updateStop=new UpdateStop();
-        new Thread(this::disconnect,"relay-close").start();
-        send("minecraft:save-all flush\nminecraft:stop");
+        restart.cancel();afterStop=done;beginSaveStop();
         new Handler(Looper.getMainLooper()).postDelayed(()->finishUpdateStop(false),90000);
     }
-    private void finishUpdateStop(boolean ok) {
+    private void beginSaveStop(){
+        stopping=true;status="Đang lưu thế giới";updateStop=new UpdateStop();
+        new Thread(this::disconnect,"relay-close").start();send("minecraft:save-all flush\nminecraft:stop");
+    }
+    private synchronized void finishUpdateStop(boolean ok) {
         java.util.function.Consumer<Boolean> done=afterStop;
         afterStop=null;
         if (done!=null) done.accept(ok);
     }
-    void stopServer() {
+    synchronized void stopServer() {
+        restart.cancel();
         if (stopping) return;
         stopping=true;
         status="Đang dừng";
@@ -376,6 +426,7 @@ public final class ServerService extends Service {
             log("Android báo thiếu RAM. Chạy Minecraft cùng máy chủ có thể làm giảm TPS hoặc khiến hệ thống dừng ứng dụng. Hãy giảm heap và khoảng cách hiển thị.");
     }
     public void onDestroy() {
+        destroyed=true;restart.cancel();
         if (instance==this) stopServer();
         super.onDestroy();
     }

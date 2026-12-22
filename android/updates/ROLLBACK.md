@@ -32,3 +32,21 @@ until the owner requests it.
 Before installing an update, each device operator should export its own server
 ZIP. The application/source fallback does not contain worlds from user phones.
 The Paper 1.21.4 runtime pins and world layout remain unchanged in 0.3.4.
+
+
+## Preserved 0.3.4 before the 0.3.5 file manager
+
+- Original release/tag: android-v0.3.4, source commit
+  8bdf727748fb4506b620d07d8335bdef6f44f641, versionCode 14.
+- APK https://github.com/kiemlol/Acloud/releases/download/android-v0.3.4/Acloud-0.3.4-arm64.apk
+- SHA-256 eb18b2e31317ecfd4573ca30fe5ca58280c3a6cb4e519735a811ee081346ca15.
+- Historical manifest: previous-stable-0.3.4.json in this directory.
+- A verified APK, stable manifest and exact-tag source archive are preserved in
+  the workspace as well; the original GitHub release/tag remain the durable copy.
+
+A future rollback after code 15 must restore the 0.3.4 application source under
+code 16 or higher with the original package/certificate. Apply or discard pending
+file operations and recover anything needed from trash in 0.3.5 first. The 0.3.4
+implementation does not display the new private overlay/trash state. Back up
+active server data externally before installation. Do not uninstall or replace
+an existing release asset.

@@ -1,6 +1,6 @@
-# Acloud Android 0.3.4
+# Acloud Android 0.3.5
 
-> Stable 0.3.4 (code 14) is published with the original signing certificate. Keep the existing app installed when upgrading. The preserved [0.3.3 fallback](https://github.com/kiemlol/Acloud/releases/tag/android-v0.3.3) and forward-version recovery procedure are documented in [rollback](updates/ROLLBACK.md). See [updates](updates/README.md).
+> This source prepares stable 0.3.5 (code 15). Published 0.3.4/code 14 remains the fallback until approval and verification. Keep the existing app installed when upgrading. See [updates](updates/README.md) and [rollback](updates/ROLLBACK.md).
 
 A native Java dashboard and a foreground service for one Paper 1.21.4
 build 232 process at a time. The first release targets 64-bit ARM devices
@@ -28,8 +28,8 @@ The Console trash icon clears the in-memory display only.
 ## Run
 
 1. Stop the server and export a backup before upgrading. Keep the existing
-   app installed to preserve its local data. Install the [signed APK](https://github.com/kiemlol/Acloud/releases/download/android-v0.3.4/Acloud-0.3.4-arm64.apk)
-   ([SHA-256](https://github.com/kiemlol/Acloud/releases/download/android-v0.3.4/Acloud-0.3.4-arm64.apk.sha256)). Create a server via **Máy chủ** or use the default
+   app installed to preserve its local data. Install the [signed APK](https://github.com/kiemlol/Acloud/releases/download/android-v0.3.5/Acloud-0.3.5-arm64.apk)
+   ([SHA-256](https://github.com/kiemlol/Acloud/releases/download/android-v0.3.5/Acloud-0.3.5-arm64.apk.sha256)). Create a server via **Máy chủ** or use the default
    server. Manage heap, processor count, player cap and distance in **Cấu hình**.
 2. For a public Java address, sign in to your existing panel.j2mc.online
    account before starting. Otherwise connect locally to 127.0.0.1:25565.
@@ -194,13 +194,12 @@ instructions are Vietnamese.
 | --- | --- |
 | Players | Online names from the Paper monitor, kick, ban/pardon, OP/deOP and whitelist commands. Paper reports command outcomes in Console. |
 | Performance | Up to 60 service-recorded TPS samples, touch inspection, average tick time, loaded chunks, entities, player count and JVM used/allocated heap. Stale data is shown as unavailable. |
-| Files | Profile-relative folders, search, ordering, pagination, UTF-8 previews capped at 128 KiB and individual file export while stopped. Symbolic links are not opened. |
+| Files | Whole-server folders, compact clickable rows, breadcrumbs/search/order, a UTF-8 editor, create/upload/download/rename/delete, durable live changes and recoverable previous/deleted entries. Symbolic links are not opened. |
 | Backups | Local server/world ZIP creation, ZIP export/import, restore with an automatic before-restore backup, deletion of saved ZIPs and copying new ZIPs to a persistently linked SAF folder. |
 | Account | Panel user, authenticated relay limits, Bedrock availability, password changes with cookie rotation, other-device session revocation and explicit logout. |
 | Guide | Linked instructions for hosting, editions, player permissions, performance, background operation, files/plugins, backups, account and APK upgrades. |
 
-Account changes, exports and backups require a stopped server. Read-only file
-previews remain available while running. Player actions are available after the
+Account changes and full backups require a stopped server. Individual file editing, uploads, downloads, creation, renaming and deletion remain available while running. Player actions are available after the
 first tick. No player names or performance history are sent to the relay. The
 Android performance page measures JVM memory rather than WebAssembly memory.
 
@@ -220,3 +219,57 @@ swap has a recovery journal, and world session locks are checked before export
 or replacement. The journal recovers a restore interrupted by process death
 before Paper is started again. Backups stored only inside the app disappear if
 the app is uninstalled. Export them to another location.
+
+
+## Live file management and restart in 0.3.5
+
+Files shows all data under the selected server profile, including plugin JARs,
+plugin configuration/data, worlds, logs and Paper settings. Tap the whole row to
+open a directory or supported text file; use the row menu for other operations.
+The editor supports strict UTF-8 text up to 512 KiB, search, syntax colors,
+line/column position, two-space insertion, reload, private drafts and dirty-close
+confirmation. It refuses a stale save if another edit changed the file. Binary
+world/JAR files are downloaded or replaced rather than edited as text.
+
+While Paper runs, mutations go into a durable overlay outside the live server
+folder. The browser and editor immediately show the pending version. Restart
+first sends `save-all flush` and `stop`, verifies acknowledgements and a clean
+process exit, closes the old relay/proxy, applies the queue and starts the same
+profile. A failed save, timeout, explicit Stop or service destruction cancels
+automatic restart. No failed server is restarted in a loop. Foreground service
+ownership remains active through an approved restart and the relay identity and
+saved account are retained. Android lifecycle/player testing was explicitly
+omitted for this revision at the owner's request; only automated checks ran.
+
+Stopped servers apply changes immediately, including before a backup. Application
+is journaled per operation, atomic renames retain replaced/deleted files under
+app-private trash, and an interrupted apply can resume. The Files menu exposes
+trash restore/cleanup and discarding unapplied changes. Discarding a partially
+applied queue keeps completed changes; previous data remains in trash. Trash and
+pending payloads are outside the server ZIP and disappear on uninstall. Export
+important backups outside the app.
+
+Each upload is capped at 128 MiB, with up to 200 operations/512 MiB queued. Apply
+the pending queue before adding more. Plugin JARs uploaded directly under plugins
+need a Bukkit/Paper descriptor. Runtime downloads, remapping cache, session locks
+and the managed EULA file are read-only. Device/relay connection settings remain
+app-managed. Editing server.properties synchronizes the supported player and view
+limits with Configuration. Replaced/deleted copies remain in trash until manually
+cleared; a large deleted world still occupies storage there.
+
+
+ZIP files have an Extract action with a destination folder and optional explicit
+overwrite. Expansion stages the entire batch before committing its journal; a
+malformed archive, traversal, protected path, duplicate or exceeded limit leaves
+the previous queue intact. The normal live/restart behavior applies. Direct Files
+extraction supports 200 archive entries, 128 MiB per expanded file and 512 MiB
+including other pending payloads. Larger server/world ZIPs use Backups' separate
+stopped-server restore flow. No ZIP entries become symbolic links.
+
+
+Long-press or use Select multiple to check files and folders. The selection toolbar
+supports batch delete and a destination-folder picker, including the root and
+other nested directories. Batch moves are staged with one journal commit and
+reject destination collisions or moving a folder into itself. Overlapping selected
+parents/children are handled once. Restart is one tap without an extra confirmation;
+normal data deletion/overwrite confirmations remain explicit.

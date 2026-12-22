@@ -121,3 +121,18 @@ The release source is tag `android-v0.3.4`, commit
 The fixed public manifest was independently downloaded and verified as code 14.
 The previous code 13 manifest is archived as `previous-13-51077618843.json`
 on the android-stable release. No previous APK or source tag was replaced.
+
+
+## Preparing 0.3.5 (code 15)
+
+The owner requested official publication after automated checks, without another
+emulator test. Use the protected signing and publication approvals. Stable 0.3.4
+remains active until the approved APK is public and verified; its APK/source/tag
+and manifest are preserved. No package or signing identity changes.
+
+The file overlay, private drafts and trash are new app-private state; Paper
+worlds/plugins/settings keep their paths and formats. Stop/export a backup before
+upgrading. Before any forward-version rollback to the 0.3.4 implementation,
+apply or discard pending changes in 0.3.5 and restore anything needed from trash.
+The old app does not present this new overlay/trash UI. A rollback APK must use
+code 16 or higher once code 15 is distributed. Do not uninstall to downgrade.

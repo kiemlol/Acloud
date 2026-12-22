@@ -11,13 +11,14 @@ while read -r name uri hash; do
     echo "$hash  $jar" | sha256sum -c -
 done < tests/dependencies.lock
 classpath="$work:$PWD/build/deps/*:$PWD/build/test-deps/*"
-javac -Xlint:-options --release 8 -encoding UTF-8 -cp "$classpath" -d "$work" src/online/j2mc/acloud/{Installer,FilesHelper,Tunnel,Readings,BedrockTunnel,Crossplay,UpdateStop,PaperStartup,Account,SessionCodec,ServerFiles,BackupStore,RestoreTransaction,WorldLocks,PlayerSnapshot,PlayerCommands,MetricHistory}.java tests/*.java
+javac -Xlint:-options --release 8 -encoding UTF-8 -cp "$classpath" -d "$work" src/online/j2mc/acloud/{Installer,FilesHelper,Tunnel,Readings,BedrockTunnel,Crossplay,UpdateStop,PaperStartup,Account,SessionCodec,ServerFiles,BackupStore,RestoreTransaction,WorldLocks,PlayerSnapshot,PlayerCommands,MetricHistory,FileWorkspace,RestartPlan,EditorText}.java tests/*.java
 javac --release 21 -encoding UTF-8 -d "$work" metrics/StartupWatch.java tests/metrics/StartupWatchTest.java
 java -cp "$classpath" online.j2mc.dashboard.StartupWatchTest
 java -cp "$classpath" online.j2mc.acloud.AccountTest "$work"
 java -cp "$classpath" online.j2mc.acloud.AccountActionsTest
 python3 tests/test_launcher.py
 java -cp "$classpath" online.j2mc.acloud.ManagementTest "$work/management"
+java -cp "$classpath" online.j2mc.acloud.FileWorkspaceTest "$work/file-workspace"
 java -cp "$classpath" online.j2mc.acloud.ReadingsTest
 java -cp "$classpath" online.j2mc.acloud.UpdateStopTest
 java -cp "$classpath" online.j2mc.acloud.CrossplayTest "$work/profiles"

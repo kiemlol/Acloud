@@ -1,5 +1,5 @@
 {
   "mode": "release",
-  "versionCode": 14,
-  "notes": "Acloud Android 0.3.4 bổ sung Người chơi, Hiệu suất, Tệp, Sao lưu, Tài khoản và Hướng dẫn. Xem tên người chơi, quản lý whitelist/OP/ban, lịch sử TPS và số liệu tick/chunk/thực thể. Duyệt và xuất tệp, tạo ZIP máy chủ hoặc thế giới, nhập/khôi phục có bản sao tự động và phục hồi khi ứng dụng bị kết thúc giữa chừng. Liên kết thư mục để chép các ZIP sao lưu. Đổi mật khẩu và đăng xuất thiết bị khác qua panel hiện có. Dừng máy chủ và sao lưu ra ngoài trước khi cài đè, không gỡ ứng dụng. Dữ liệu và khóa ký được giữ nguyên. Chưa xác nhận kiểm thử dài hạn với người chơi thật trên điện thoại."
+  "versionCode": 15,
+  "notes": "Acloud Android 0.3.5 làm lại mục Tệp thành danh sách gọn với đường dẫn, tìm kiếm và thao tác trên toàn bộ máy chủ, gồm plugin. Có trình soạn thảo UTF-8, tìm nội dung, lưu nháp, tạo/tải lên/tải xuống/giải nén ZIP/đổi tên/chọn nhiều/di chuyển/xóa và khôi phục từ Thùng rác. Khi máy chủ đang chạy, thay đổi được lưu riêng và chờ khởi động lại. Thêm nút Khởi động lại một chạm, không hỏi lại: lưu world, xác nhận dừng sạch rồi áp dụng thay đổi và mở lại cùng cấu hình, tài khoản, relay. Hủy tự chạy lại nếu chưa xác nhận lưu thành công. Cài đè bằng khóa ký gốc, không gỡ app. Giữ bản 0.3.4 dự phòng. Đã chạy kiểm thử tự động; không kiểm thử máy ảo theo yêu cầu, chưa xác nhận trên điện thoại và người chơi thật."
 }
