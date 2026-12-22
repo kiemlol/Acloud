@@ -1,3 +1,18 @@
+# Local import and full snapshot checks
+
+The preview is covered by host tests only. LocalImportTest uses synthetic document
+sources and a real filesystem. It checks nested imports, 300 files in a single
+tree, all duplicate policies, ZIP extraction from a queued import, active tree
+isolation, interrupted apply, cancellation and incomplete reads, plugin checks,
+verified moves with changed sources or destinations and editing 2 MiB of UTF-8.
+ManagementTest and PluginTest check full snapshots, failed fourth creation,
+three-slot pruning, legacy archive preservation, full replacement, invalid ZIPs,
+world locks and aborted restore if the server becomes busy before the swap.
+
+Still unverified on hardware: provider permissions, copy speed, selection and
+progress UI, phone storage pressure, editor memory and actual Paper lifecycle.
+The following notes describe the prior release.
+
 # Android 0.3.5 verification
 
 The owner explicitly requested building/releasing after automated checks without

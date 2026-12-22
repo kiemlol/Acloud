@@ -39,14 +39,13 @@ public class PluginTest {
                 || !"127.0.0.1".equals(props.getProperty("server-ip"))) throw new AssertionError();
         FilesHelper.write(new File(server,"paper.jar"),data);
         Files.createSymbolicLink(new File(dir,"link").toPath(),server.toPath());
-        File backup=new File(dir.getParentFile().getParentFile(),"test.zip");
-        FilesHelper.backup(server,new FileOutputStream(backup));
+        File backup=BackupStore.create(server,new File(server.getParentFile(),"plugin-backups"));
         try (ZipFile zip=new ZipFile(backup)) {
-            if (zip.getEntry("paper.jar")!=null || zip.getEntry("plugins/Test-1.0.jar")==null ||
+            if (zip.getEntry("paper.jar")==null || zip.getEntry("plugins/Test-1.0.jar")==null ||
                     zip.getEntry("server.properties")==null || zip.getEntry("plugins/")==null ||
-                    zip.getEntry("plugins/link/")!=null || zip.stream().filter(entry->!entry.isDirectory()).count()!=3) throw new AssertionError();
+                    zip.getEntry("plugins/link/")!=null || zip.stream().filter(entry->!entry.isDirectory()).count()!=4) throw new AssertionError();
         }
-        System.out.println("Backup excludes symlinks and server binaries");
+        System.out.println("Full backup includes server binaries and excludes symlinks");
         System.out.println("Plugin installation, conflicts, invalid archives and configuration OK");
     }
 }

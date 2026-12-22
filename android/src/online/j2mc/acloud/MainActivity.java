@@ -389,7 +389,7 @@ public final class MainActivity extends Panel {
         startPaperNow();
     }
     private void startPaperNow() {
-        if (updates.installing() || !busy.compareAndSet(false,true)) return;
+        if (editing || updates.installing() || !busy.compareAndSet(false,true)) return;
         synchronized(logs) { logs.setLength(0); logVersion++; }
         try {
             startForegroundService(new Intent(this,ServerService.class).putExtra("id",id).putExtra("name",name())
@@ -509,20 +509,6 @@ public final class MainActivity extends Panel {
     void showLogout() { logout(); }
     void navigate(int page) { draw(page); }
     void redraw() { draw(tab); }
-    void restoreGameSettings(File server) throws IOException {
-        java.util.Properties properties=new java.util.Properties();
-        File file=new File(server,"server.properties");
-        if (!file.isFile()) return;
-        try (InputStream in=new FileInputStream(file)) {properties.load(in);}
-        SharedPreferences.Editor editor=prefs.edit();
-        for (String[] item:new String[][]{{"max-players","players","1","32"},{"view-distance","view","2","12"}}) {
-            try {
-                int value=Integer.parseInt(properties.getProperty(item[0],""));
-                editor.putInt(key(item[1]),Math.max(Integer.parseInt(item[2]),Math.min(Integer.parseInt(item[3]),value)));
-            } catch(NumberFormatException ignored) {}
-        }
-        editor.apply();
-    }
     void managementTask(Task task) {
         final String selected=id;
         final long deadline=SystemClock.elapsedRealtime()+60000;
@@ -555,21 +541,6 @@ public final class MainActivity extends Panel {
         super.onActivityResult(request,code,data);
         if (updates.result(request,code)) return;
         if (management.result(request,code,data)) return;
-        if (request==10 && code==RESULT_OK && data!=null && data.getData()!=null && !locked()
-                && id.equals(prefs.getString("picker",""))) {
-            Uri uri=data.getData();
-            File server=folder(this,id);
-            toast("Đang sao lưu, hãy giữ ứng dụng mở.");
-            background(()->{
-                try (OutputStream out=getContentResolver().openOutputStream(uri,"wt")) {
-                    if (out==null) throw new IOException("Không thể ghi tệp.");
-                    flushFilesIfStopped(this,id);
-                    FilesHelper.backup(server,out);
-                }
-                runOnUiThread(()->toast("Đã xuất bản sao lưu ZIP."));
-            });
-            return;
-        }
         if (request!=9 || code!=RESULT_OK || data==null || data.getData()==null || locked() ||
                 !id.equals(prefs.getString("picker",""))) return;
         Uri uri=data.getData();
@@ -727,11 +698,7 @@ public final class MainActivity extends Panel {
 
         tip(body,locked()?"Dừng máy chủ để chỉnh cấu hình.":"Cấu hình được lưu tự động riêng cho máy chủ này.");
         if (!locked() && folder(this,id).isDirectory()) {
-            Button backup=button("Xuất bản sao lưu ZIP",SOFT,()->{
-                prefs.edit().putString("picker",id).apply();
-                startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/zip")
-                    .addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,name()+"-backup.zip"),10);
-            });
+            Button backup=button("Sao lưu và khôi phục",SOFT,()->draw(ManagementPages.BACKUPS));
             decorate(backup,R.drawable.ic_archive,LILAC); add(body,backup,15);
             tip(body,"ZIP có dữ liệu người chơi và cấu hình plugin. Hãy lưu ở nơi riêng tư.");
         }

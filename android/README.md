@@ -1,4 +1,6 @@
-# Acloud Android 0.3.5
+# Acloud Android
+
+This branch previews local imports and full ZIP snapshots. The public 0.3.5 APK predates these changes.
 
 > Stable 0.3.5 (code 15) is published with the original signing certificate. Keep the existing app installed when upgrading. The preserved 0.3.4/code 14 fallback and forward-version rollback procedure are documented in [rollback](updates/ROLLBACK.md). See [updates](updates/README.md).
 
@@ -57,12 +59,10 @@ The Console trash icon clears the in-memory display only.
    Android and web profiles have distinct tunnel keys. Address collisions
    receive a numeric suffix.
 6. Use **Dừng máy chủ** in the app or notification to save before exiting.
-   Export a ZIP from **Cấu hình** while stopped. It includes world, server
-   settings and plugin data. It excludes caches, logs, downloaded server
-   binaries, the Java installation and relay identity. Backups can contain
-   private player and plugin data. Uninstalling the app erases its private
-   files. Import a compatible data ZIP in **Sao lưu** to restore this profile,
-   or restore it manually on a compatible host.
+   Open **Sao lưu** while stopped, tap **Sao lưu**, then **Tải về** to save a
+   complete ZIP outside app storage. The ZIP can contain private player data,
+   plugin credentials and logs. Uninstalling the app erases its private files.
+   See the snapshot and restore details below.
 
 ## Playing together on Java and Bedrock
 
@@ -98,8 +98,8 @@ loopback ports 25565 and 19132 respectively. It translates to protocol 779.
 ViaVersion adapts that protocol to Paper 1.21.4. The private Paper backend
 listens on loopback 25566 with Velocity modern forwarding enabled and a
 fresh shared secret per start. Direct backend logins are not supported.
-Keep the backend private. Generated proxy settings, forwarding secrets
-and the Bedrock server identity live outside the world export. Turning
+Keep the backend private. The proxy installation and Bedrock identity live outside the server folder.
+Treat the complete ZIP as private, including any credentials in Paper configuration. Turning
 off the switch restores the Java-only launch path.
 
 ## Boundaries
@@ -194,39 +194,44 @@ instructions are Vietnamese.
 | --- | --- |
 | Players | Online names from the Paper monitor, kick, ban/pardon, OP/deOP and whitelist commands. Paper reports command outcomes in Console. |
 | Performance | Up to 60 service-recorded TPS samples, touch inspection, average tick time, loaded chunks, entities, player count and JVM used/allocated heap. Stale data is shown as unavailable. |
-| Files | Whole-server folders, compact clickable rows, breadcrumbs/search/order, a UTF-8 editor, create/upload/download/ZIP extraction/rename/multi-select moves/delete, durable live changes and recoverable previous/deleted entries. Symbolic links are not opened. |
-| Backups | Local server/world ZIP creation, ZIP export/import, restore with an automatic before-restore backup, deletion of saved ZIPs and copying new ZIPs to a persistently linked SAF folder. |
+| Files | Whole-server folders, compact clickable rows, breadcrumbs/search/order, a UTF-8 editor, create/local import/download/ZIP extraction/rename/multi-select moves/delete, durable live changes and recoverable previous/deleted entries. Symbolic links are not opened. |
+| Backups | Three full ZIP snapshots per profile, download, full replacement and deletion. |
 | Account | Panel user, authenticated relay limits, Bedrock availability, password changes with cookie rotation, other-device session revocation and explicit logout. |
 | Guide | Linked instructions for hosting, editions, player permissions, performance, background operation, files/plugins, backups, account and APK upgrades. |
 
-Account changes and full backups require a stopped server. Individual file editing, uploads, downloads, creation, renaming and deletion remain available while running. Player actions are available after the
+Account changes and full backups require a stopped server. Individual file editing, local copies, downloads, creation, renaming and deletion remain available while running. Player actions are available after the
 first tick. No player names or performance history are sent to the relay. The
 Android performance page measures JVM memory rather than WebAssembly memory.
 
-Full server ZIPs contain server data and plugins. Device CPU/RAM allocation,
-profile identifiers, account sessions and relay identities stay in app-private
-storage. A full restore applies the imported max-player and view-distance
-settings within the dashboard's supported range. A world-only restore keeps
-plugins and other server settings. Directory synchronization copies completed
-ZIP backups into the linked SAF folder while Paper continues to use private
-profile files.
+## Full ZIP snapshots
 
-ZIP import permits up to 8 GiB of expanded data and 100,000 entries, with an
-additional check for available space. Use Acloud exports or Java/Paper data ZIPs
-without downloaded runtime binaries and caches. Runtime
-binaries, path traversal and symbolic links are excluded. A staged directory
-swap has a recovery journal, and world session locks are checked before export
-or replacement. The journal recovers a restore interrupted by process death
-before Paper is started again. Backups stored only inside the app disappear if
-the app is uninstalled. Export them to another location.
+Each **Sao lưu** writes a private ZIP of every regular file and directory under
+the selected server, including empty folders, hidden files, Paper binaries,
+caches, logs, world data, locks, plugins and configuration. Symbolic links are
+never followed. Accounts, relay identity, CPU/RAM preferences, other profiles,
+Java installation, pending edits, trash and the backup list live outside this
+folder. Stop Paper first. A new archive needs additional space before the oldest
+of three snapshots can be removed. The app flushes the ZIP, verifies its
+digest and directory and atomically publishes it before pruning. Deleting a ZIP
+or restoring one creates no additional backup.
 
+**Khôi phục** requires a stopped server and explicit confirmation. Acloud
+checks the archive hash, extracts to a separate directory with path, size,
+CRC and free-space checks, checks stopped state again, then swaps the complete
+folder using the restore journal. It holds world locks and never merges old
+files into restored data. Allow space for the uncompressed snapshot alongside
+the current server. Apply or discard outstanding edits before restoring.
+**Tải về** copies a ZIP outside the app. Earlier partial backups remain
+downloadable separately. Only complete snapshots in the local list are
+restore targets. Legacy world-only operations, external folder sync and
+automatic pre-restore backups have been retired.
 
-## Live file management and restart in 0.3.5
+## Live file management and restart
 
 Files shows all data under the selected server profile, including plugin JARs,
 plugin configuration/data, worlds, logs and Paper settings. Tap the whole row to
 open a directory or supported text file; use the row menu for other operations.
-The editor supports strict UTF-8 text up to 512 KiB, search, syntax colors,
+The editor supports strict UTF-8 text up to 4 MiB, search, syntax colors,
 line/column position, two-space insertion, reload, private drafts and dirty-close
 confirmation. It refuses a stale save if another edit changed the file. Binary
 world/JAR files are downloaded or replaced rather than edited as text.
@@ -249,8 +254,21 @@ applied queue keeps completed changes; previous data remains in trash. Trash and
 pending payloads are outside the server ZIP and disappear on uninstall. Export
 important backups outside the app.
 
-Each upload is capped at 128 MiB, with up to 200 operations/512 MiB queued. Apply
-the pending queue before adding more. Plugin JARs uploaded directly under plugins
+Use **Tệp → +** to select multiple local documents or one directory tree.
+The Android system picker grants access to the selection. Processing uses a
+worker thread and no network upload. Choose keep-both, merge and skip, or
+merge and replace. A new subtree occupies one journal operation. Local imports
+allow up to 100,000 items per selection, 64 levels, 8 GiB of queued local
+imports and sufficient device storage. The journal still allows 200 operations
+including separate replacements when merging. New files and trees are renamed
+into place on apply. When moving from the phone, the server must be stopped
+and the provider must allow deletion. The destination and source are checked
+against the bytes copied before any original file is deleted. Only empty source
+folders can be removed. Session locks and generated plugin remapping caches
+inside imported folders are skipped. Direct edits and ZIP extraction retain
+their separate 512 MiB queue budget.
+
+Plugin JARs imported directly under plugins
 need a Bukkit/Paper descriptor. Runtime downloads, remapping cache, session locks
 and the managed EULA file are read-only. Device/relay connection settings remain
 app-managed. Editing server.properties synchronizes the supported player and view
@@ -263,8 +281,8 @@ overwrite. Expansion stages the entire batch before committing its journal; a
 malformed archive, traversal, protected path, duplicate or exceeded limit leaves
 the previous queue intact. The normal live/restart behavior applies. Direct Files
 extraction supports 200 archive entries, 128 MiB per expanded file and 512 MiB
-including other pending payloads. Larger server/world ZIPs use Backups' separate
-stopped-server restore flow. No ZIP entries become symbolic links.
+including other pending payloads. For larger archives, extract on the phone and
+import the resulting directory. No ZIP entries become symbolic links.
 
 
 Long-press or use Select multiple to check files and folders. The selection toolbar

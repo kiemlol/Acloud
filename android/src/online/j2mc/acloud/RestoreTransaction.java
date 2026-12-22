@@ -58,7 +58,7 @@ final class RestoreTransaction {
         }
         if (!root.exists()) {
             File source=previous.isDirectory()?previous:prepared;
-            if (!source.isDirectory()) {file.delete();throw new IOException("Thiếu dữ liệu khôi phục. Hãy nhập bản sao lưu ZIP.");}
+            if (!source.isDirectory()) {file.delete();throw new IOException("Thiếu dữ liệu khôi phục. Hãy chọn lại ZIP trong Sao lưu.");}
             Files.move(source.toPath(),root.toPath(),StandardCopyOption.ATOMIC_MOVE);
         }
         // A complete root now exists. Incomplete staging and old copies are redundant.

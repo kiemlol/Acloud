@@ -21,9 +21,11 @@ public final class ManagementTest {
         }
         return bytes.toByteArray();
     }
-    private static void reject(File root,byte[] zip,boolean worlds,long limit) throws Exception {
+    private static void reject(File root,byte[] zip) throws Exception {
+        File file=new File(root.getParentFile(),"full-1234567890123-"+Installer.hex(java.security.MessageDigest.getInstance("SHA-256").digest(zip))+".zip");
+        Files.write(file.toPath(),zip);
         String original=read(root,"marker.txt");
-        try {ServerFiles.restore(root,new ByteArrayInputStream(zip),worlds,limit);throw new AssertionError("Accepted invalid ZIP");}
+        try {BackupStore.restore(root,file,()->true,s->{});throw new AssertionError("Accepted invalid ZIP");}
         catch(IOException expected) {}
         check(read(root,"marker.txt").equals(original));
     }
@@ -42,44 +44,58 @@ public final class ManagementTest {
         check(ServerFiles.preview(server,"plugins/Test/config.yml").contains("enabled"));
         check(ServerFiles.preview(server,"world/level.dat")==null);
         write(server,"binary.txt","a\0b");check(ServerFiles.preview(server,"binary.txt")==null);
-        for (String name:new String[]{"../escape.txt","/absolute.txt","world/../escape","world\\bad"}) reject(server,zip(name,"bad"),false,1024);
-        reject(server,zip("paper.jar","binary"),false,1024);
-        reject(server,zip("world/level.dat","0123456789"),false,5);
-        reject(server,zip("world/level.dat","ok","plugins/Test.jar","code"),true,1024);
-        reject(server,new byte[]{1,2,3},false,1024);
-        reject(server,zip("plugins/level.dat","fake-world"),true,1024);
-        reject(server,zip("world/level.dat","world","server.properties","level-name=../other"),false,1024);
-        reject(server,zip("plugins/level.dat","world","server.properties","level-name=plugins"),false,1024);
+        for(String name:new String[]{"../escape.txt","/absolute.txt","world/../escape","world\\bad","../other/secret.txt"})
+            reject(server,zip(name,"bad"));
+        reject(server,new byte[]{1,2,3});
+        reject(server,zip());
         check(read(sibling,"secret.txt").equals("other-profile"));
         File lock=new File(server,"world/session.lock");Files.write(lock.toPath(),new byte[]{1});
+        File backupDir=new File(base,"backups");
         try (java.nio.channels.FileChannel channel=java.nio.channels.FileChannel.open(lock.toPath(),StandardOpenOption.WRITE);
              java.nio.channels.FileLock held=channel.lock()) {
-            try {FilesHelper.backup(server,new ByteArrayOutputStream());throw new AssertionError("Backed up a locked world");}
+            try {BackupStore.create(server,backupDir);throw new AssertionError("Backed up a locked world");}
             catch(IOException expected) {}
-            reject(server,zip("world/level.dat","busy"),false,1024);
+            reject(server,zip("marker.txt","busy"));
         }
-        File backupDir=new File(base,"backups");
-        File full=BackupStore.create(server,backupDir,false,false);
-        try (ZipFile archive=new ZipFile(full)) { check(archive.getEntry("plugins/empty/")!=null && archive.getEntry("link/secret.txt")==null); }
+        String[] all={"plugins/.paper-remapped/plugin.jar","plugins/Example.jar","server.properties","world/session.lock",
+            "cache/bin","versions/1.jar","paper.jar","eula.txt","libraries/a.jar","crash-reports/crash.txt","logs/latest.log",".hidden"};
+        for(String name:all) write(server,name,"file "+name);
+        File legacy=new File(backupDir,"world-123-abcdefab.zip");
+        Files.write(legacy.toPath(),zip("level.dat","old"));
+        File full=BackupStore.create(server,backupDir);
+        try (ZipFile archive=new ZipFile(full)) {
+            check(archive.getEntry("plugins/empty/")!=null && archive.getEntry("link/secret.txt")==null);
+            for(String name:all) check(archive.getEntry(name)!=null);
+        }
         write(server,"world/region/r.0.0.mca","changed");write(server,"plugins/Test/config.yml","changed");
-        try (InputStream in=new FileInputStream(full)) {BackupStore.restore(server,backupDir,in,false,s->{});}
+        write(server,"world_new/level.dat","new");write(server,"plugins/Other.jar","other");
+        for(int allowance:new int[]{0,1}) {
+            int[] checks={allowance};
+            try {BackupStore.restore(server,full,()->checks[0]-->0,s->{});throw new AssertionError("Restored while running");}
+            catch(IOException expected) {}
+            check(read(server,"plugins/Other.jar").equals("other"));
+        }
+        BackupStore.restore(server,full,()->true,s->{});
         check(read(server,"world/region/r.0.0.mca").equals("original-world"));
         check(read(server,"plugins/Test/config.yml").equals("enabled: true"));
-        check(BackupStore.list(backupDir).length==2);
-        ByteArrayOutputStream world=new ByteArrayOutputStream();ServerFiles.backupWorlds(server,world);
-        try (ZipInputStream archive=new ZipInputStream(new ByteArrayInputStream(world.toByteArray()))) {
-            for (ZipEntry entry;(entry=archive.getNextEntry())!=null;) check(entry.getName().startsWith("world/"));
-        }
-        write(server,"plugins/Test/config.yml","preserved-plugin");
-        try (InputStream in=new ByteArrayInputStream(zip("imported/level.dat","new-world","imported/region/a.mca","new-region"))) {
-            BackupStore.restore(server,backupDir,in,true,s->{});
-        }
-        check(!new File(server,"world").exists());check(read(server,"imported/region/a.mca").equals("new-region"));
-        check(read(server,"plugins/Test/config.yml").equals("preserved-plugin"));
-        Properties config=new Properties();try(InputStream in=new FileInputStream(new File(server,"server.properties"))) {config.load(in);}
-        check(config.getProperty("level-name").equals("imported") && config.getProperty("max-players").equals("5"));
-        try (InputStream in=new ByteArrayInputStream(zip("level.dat","bare","region/b.mca","bare-region"))) {BackupStore.restore(server,backupDir,in,true,s->{});}
-        check(read(server,"imported/region/b.mca").equals("bare-region"));
+        check(!new File(server,"world_new").exists()&&!new File(server,"plugins/Other.jar").exists());
+        check(new File(server,"plugins/empty").isDirectory());
+        check(read(sibling,"secret.txt").equals("other-profile"));
+        for(String name:all) check(read(server,name).equals("file "+name));
+        check(BackupStore.list(backupDir).length==1);
+        File second=BackupStore.create(server,backupDir);
+        File third=BackupStore.create(server,backupDir);
+        File invalid=new File(base,"empty-server");invalid.mkdirs();
+        try {BackupStore.create(invalid,backupDir);throw new AssertionError();}catch(IOException expected){}
+        check(full.isFile()&&BackupStore.list(backupDir).length==3);
+        File fourth=BackupStore.create(server,backupDir);
+        check(Arrays.equals(BackupStore.list(backupDir),new File[]{fourth,third,second}));
+        check(!full.exists()&&legacy.isFile());
+        Files.write(fourth.toPath(),zip("marker.txt","corrupt"));
+        try {BackupStore.restore(server,fourth,()->true,s->{});throw new AssertionError();}catch(IOException expected){}
+        check(read(server,"marker.txt").equals("keep"));
+        BackupStore.restore(server,second,()->true,s->{});
+        check(BackupStore.list(backupDir).length==3);
         // Simulate process death after each rename boundary.
         File prepared=Files.createTempDirectory(base.toPath(),"restore-").toFile();write(prepared,"marker.txt","uncommitted");
         File previous=new File(base,"previous-"+UUID.randomUUID());
@@ -122,6 +138,6 @@ public final class ManagementTest {
         for(String name:new String[]{"Alice\nop Bob","Alice Bob","Alice;stop",""}) {
             try {PlayerCommands.command("op",name);throw new AssertionError();}catch(IllegalArgumentException expected) {}
         }
-        System.out.println("Profile file boundaries, ZIP restore rollback, world-only restore, backup round trips and management telemetry OK");
+        System.out.println("Profile file boundaries, ZIP restore rollback, three-slot rotation, full backup round trips and management telemetry OK");
     }
 }

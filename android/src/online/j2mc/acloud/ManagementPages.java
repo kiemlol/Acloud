@@ -17,13 +17,12 @@ import static online.j2mc.acloud.ServerService.*;
 /** Native management views. All file IO stays off the UI thread. */
 final class ManagementPages {
     static final int PEOPLE=5, PERFORMANCE=6, FILES=7, BACKUPS=8, ACCOUNT=9, GUIDE=10;
-    private static final int EXPORT_FILE=31, EXPORT_BACKUP=32, IMPORT_BACKUP=33, LINK_BACKUP_FOLDER=34, PAGE_SIZE=40;
+    private static final int EXPORT_BACKUP=32;
     private final MainActivity ui;
     private final FileManager browser;
     private final ExecutorService reader=Executors.newSingleThreadExecutor();
-    private final SharedPreferences picker, folders;
-    private String profile="";
-    private int generation, backupPage;
+    private final SharedPreferences picker;
+    private int generation;
     private TextView playerSummary, performanceSummary, chartDetail;
     private LinearLayout playerList;
     private String lastNames="";
@@ -32,21 +31,16 @@ final class ManagementPages {
     private Account shownAccount;
     ManagementPages(MainActivity ui) {
         this.ui=ui; browser=new FileManager(ui); picker=ui.getSharedPreferences("management-picker",Context.MODE_PRIVATE);
-        folders=ui.getSharedPreferences("backup-folders",Context.MODE_PRIVATE);
     }
     void close() { browser.close(); generation++; reader.shutdownNow(); }
     void restore(Bundle state) {
         browser.restore(state);
-        if (state==null) return;
-        profile=state.getString("management.profile","");backupPage=state.getInt("management.backupPage");
     }
     void save(Bundle state) {
         browser.save(state);
-        state.putString("management.profile",profile);state.putInt("management.backupPage",backupPage);
     }
     void show(int tab) {
         generation++; lastLive=live(); shownAccount=ServerService.account;
-        if (!profile.equals(ui.currentId())) { profile=ui.currentId(); backupPage=0; }
         if (tab==PEOPLE) players();
         if (tab==PERFORMANCE) performance();
         if (tab==FILES) browser.show();
@@ -150,148 +144,105 @@ final class ManagementPages {
             if (points.isEmpty()) chartDetail.setText("Chờ dữ liệu Paper. Mỗi mẫu được lấy sau khoảng 40 tick.");
         }
     }
-    private void pagination(LinearLayout parent,int current,int count,Runnable previous,Runnable next) {
-        if (count<=PAGE_SIZE) return;
-        LinearLayout line=ui.box(true);
-        Button back=ui.button("‹",SOFT,previous), forward=ui.button("›",SOFT,next);
-        ui.enable(back,current>0); ui.enable(forward,(current+1)*PAGE_SIZE<count);
-        line.addView(back); ui.grow(line,ui.label("Trang "+(current+1)+" / "+Math.max(1,(count+PAGE_SIZE-1)/PAGE_SIZE),13,DIM,false),8);line.addView(forward);
-        ui.add(parent,line,12);
-    }
     private File backupDirectory() { return new File(ui.getFilesDir(),"backups/"+ui.currentId()); }
     private void backups() {
-        LinearLayout tools=section(R.drawable.ic_archive,"Sao lưu và khôi phục");
-        ui.tip(tools,"Dừng máy chủ trước khi sao lưu hoặc khôi phục. ZIP máy chủ chứa world, cấu hình và plugin Java. ZIP thế giới chỉ chứa các thế giới có level.dat. Tài khoản và khóa relay không nằm trong ZIP. Nhập tối đa 8 GiB dữ liệu giải nén, 100.000 mục và cần đủ dung lượng trống.");
-        button(tools,"Tạo bản sao toàn bộ máy chủ",()->createBackup(false),!ui.managementLocked());
-        button(tools,"Tạo bản sao các thế giới",()->createBackup(true),!ui.managementLocked());
-        button(tools,"Nhập ZIP từ thiết bị",this::chooseRestore,!ui.managementLocked());
-        ui.tip(tools,"Bản sao bên dưới nằm trong dữ liệu riêng của ứng dụng. Hãy xuất ZIP ra nơi khác trước khi gỡ app hoặc đổi điện thoại.");
-        LinearLayout linked=section(R.drawable.ic_folder,"Thư mục sao lưu bên ngoài");
-        String tree=folders.getString(ui.currentId(),"");
-        ui.tip(linked,tree.isEmpty()?"Chọn thư mục trên thiết bị hoặc nhà cung cấp lưu trữ để chép các ZIP sao lưu.":
-            "Đã liên kết thư mục. Đồng bộ sẽ chép các ZIP chưa có, giữ nguyên tệp đã có và không xóa dữ liệu bên ngoài.");
-        button(linked,tree.isEmpty()?"Liên kết thư mục":"Đổi thư mục",this::chooseBackupFolder,!ui.managementLocked());
-        if (!tree.isEmpty()) {
-            File source=backupDirectory(); String selected=ui.currentId();
-            button(linked,"Đồng bộ các ZIP mới",()->ui.managementTask(()->{
-                int copied=BackupDirectory.sync(ui,Uri.parse(tree),source);
-                ui.runOnUiThread(()->ui.toast("Đã chép "+copied+" ZIP mới vào thư mục đã chọn."));
-            }),!ui.managementLocked());
-            button(linked,"Bỏ liên kết",()->{
-                if (ui.managementLocked()) return;
-                folders.edit().remove(selected).apply();
-                if (!folders.getAll().containsValue(tree)) try {
-                    ui.getContentResolver().releasePersistableUriPermission(Uri.parse(tree),Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
-                } catch(SecurityException ignored) {}
-                ui.redraw();
-            },!ui.managementLocked());
-        }
-        LinearLayout list=section(R.drawable.ic_archive,"Bản sao trên điện thoại");
-        TextView status=ui.label("Đang đọc danh sách…",13,DIM,false);ui.add(list,status,10);
-        int ticket=generation;File directory=backupDirectory();
+        LinearLayout tools=section(R.drawable.ic_archive,"Sao lưu máy chủ");
+        ui.tip(tools,"Mỗi ZIP chứa toàn bộ thư mục máy chủ, gồm world, plugin, cấu hình, nhật ký và bộ nhớ đệm. Giữ tối đa 3 bản. Khi tạo thành công bản thứ 4, bản cũ nhất sẽ bị xóa.");
+        if (busy.get()) ui.tip(tools,"Cần dừng hẳn máy chủ trước khi sao lưu hoặc khôi phục.");
+        else if (ui.managementLocked()) ui.tip(tools,"Đang xử lý… Hãy giữ ứng dụng mở.");
+        button(tools,"Sao lưu",this::createBackup,!ui.managementLocked());
+        ui.tip(tools,"Tải ZIP về nơi riêng tư trước khi gỡ ứng dụng. ZIP có thể chứa thông tin nhạy cảm của người chơi và plugin.");
+        LinearLayout list=section(R.drawable.ic_archive,"Bản sao đã lưu");
+        TextView status=ui.label("Đang đọc…",13,DIM,false);
+        ui.add(list,status,10);
+        int ticket=generation;
+        File directory=backupDirectory();
         reader.execute(()->{
-            File[] backups=BackupStore.list(directory);
-            ui.runOnUiThread(()->{
-                if (ui.isDestroyed() || ticket!=generation || ui.currentPage()!=BACKUPS) return;
-                list.removeView(status);
-                if (backups.length==0) {ui.add(list,ui.label("Chưa có bản sao lưu.",14,DIM,false),14);return;}
-                backupPage=Math.min(backupPage,Math.max(0,(backups.length-1)/PAGE_SIZE));
-                for (int i=backupPage*PAGE_SIZE;i<Math.min(backups.length,(backupPage+1)*PAGE_SIZE);i++) {
-                    File file=backups[i]; ui.rule(list);
-                    String kind=file.getName().startsWith("world-")?"Thế giới":file.getName().startsWith("before-restore-")?"Trước khôi phục":"Máy chủ";
-                    TextView name=ui.label(kind+" · "+date(file.lastModified()),14,TEXT,true);ui.add(list,name,12);
-                    ui.add(list,ui.label(size(file.length()),12,DIM,false),4);
-                    button(list,"Xuất ZIP",()->chooseExport(EXPORT_BACKUP,file.getName(),file.getName()),!ui.managementLocked());
-                    button(list,"Khôi phục",()->restoreLocal(file),!ui.managementLocked());
-                    button(list,"Xóa bản sao",()->confirm("Xóa bản sao lưu?","Chỉ xóa ZIP này, giữ nguyên máy chủ hiện tại.",()->ui.managementTask(()->{
-                        File safe=ServerFiles.resolve(directory,file.getName());
-                        Files.delete(safe.toPath());ui.runOnUiThread(()->ui.toast("Đã xóa bản sao lưu."));
-                    })),!ui.managementLocked());
-                }
-                pagination(list,backupPage,backups.length,()->{backupPage--;ui.redraw();},()->{backupPage++;ui.redraw();});
-            });
+            try {
+                File[] backups=BackupStore.list(directory);
+                File[] legacy=directory.listFiles(f->f.isFile()&&!Files.isSymbolicLink(f.toPath())&&
+                    f.getName().matches("(server|world|before-restore)-[0-9]+-[a-f0-9]+[.]zip"));
+                ui.runOnUiThread(()->{
+                    if(ui.isDestroyed()||ticket!=generation||ui.currentPage()!=BACKUPS) return;
+                    status.setText(backups.length==0?"Chưa có bản sao lưu.":backups.length+" / 3 bản · mới nhất trước");
+                    for(File file:backups) {
+                        ui.rule(list);
+                        long stamp=BackupStore.stamp(file);
+                        String name="Acloud-"+stamp+".zip";
+                        ui.add(list,ui.label(name,15,TEXT,true),12);
+                        ui.add(list,ui.label(date(stamp)+"  ·  "+size(file.length()),13,DIM,false),4);
+                        LinearLayout actions=ui.box(true);
+                        Button save=ui.button("Tải về",SOFT,()->download(file,name));
+                        Button restore=ui.button("Khôi phục",SOFT,()->restoreLocal(file));
+                        ui.enable(save,!ui.managementLocked());
+                        ui.enable(restore,!ui.managementLocked());
+                        ui.grow(actions,save,0);ui.grow(actions,restore,8);
+                        ImageButton delete=ui.action(R.drawable.ic_trash,"Xóa "+name,RED,()->confirm("Xóa "+name+"?",
+                            "Chỉ xóa ZIP này, giữ nguyên máy chủ.",()->ui.managementTask(()->{
+                                Files.delete(ServerFiles.resolve(directory,file.getName()).toPath());
+                                ui.runOnUiThread(()->ui.toast("Đã xóa bản sao lưu."));
+                            })));
+                        delete.setEnabled(!ui.managementLocked());actions.addView(delete);ui.add(list,actions,10);
+                    }
+                    if(legacy!=null&&legacy.length>0) {
+                        String[] names=new String[legacy.length];
+                        for(int i=0;i<names.length;i++) names[i]=legacy[i].getName();
+                        button(list,"Tải ZIP từ phiên bản cũ",()->new AlertDialog.Builder(ui)
+                            .setTitle("Bản cũ · chỉ tải về").setItems(names,(d,i)->download(legacy[i],names[i]))
+                            .setNegativeButton("Đóng",null).show(),!ui.managementLocked());
+                    }
+                });
+            } catch(IOException failure) {
+                ui.runOnUiThread(()->{if(!ui.isDestroyed()&&ticket==generation) status.setText(failure.getMessage());});
+            }
         });
     }
-    private void createBackup(boolean worldsOnly) {
+    private void createBackup() {
         File server=ui.currentServer(), directory=backupDirectory();
+        String id=ui.currentId();
         ui.managementTask(()->{
-            ServerService.flushFilesIfStopped(ui,ui.currentId());
-            BackupStore.create(server,directory,worldsOnly,false);
-            ui.runOnUiThread(()->ui.toast("Đã tạo bản sao. Dùng Xuất ZIP để lưu ra ngoài ứng dụng."));
+            if(!ServerService.flushFilesIfStopped(ui,id)) throw new IOException("Hãy dừng hẳn máy chủ.");
+            BackupStore.create(server,directory);
+            ui.runOnUiThread(()->ui.toast("Đã tạo và kiểm tra ZIP máy chủ."));
         });
     }
     private void restoreLocal(File file) {
-        boolean worldsOnly=file.getName().startsWith("world-");
-        File server=ui.currentServer(), directory=backupDirectory();
-        confirm("Khôi phục "+(worldsOnly?"thế giới?":"máy chủ?"),
-            (worldsOnly?"Thay thế các thế giới hiện tại và giữ plugin/cấu hình khác.":"Thay toàn bộ world, plugin và cấu hình máy chủ đang chọn.")+
-            " Ứng dụng sẽ tạo bản sao trước khi khôi phục. Chỉ dùng ZIP bạn tin tưởng.",()->ui.managementTask(()->{
-                ServerService.flushFilesIfStopped(ui,ui.currentId());
-                File safe=ServerFiles.resolve(directory,file.getName());
-                try (InputStream in=Files.newInputStream(safe.toPath(),LinkOption.NOFOLLOW_LINKS)) {
-                    BackupStore.restore(server,directory,in,worldsOnly,ServerService::log);
-                    if (!worldsOnly) ui.restoreGameSettings(server);
-                }
-                ui.runOnUiThread(()->ui.toast("Đã khôi phục. Dữ liệu trước đó còn trong bản sao tự động."));
+        if(ui.managementLocked()) {ui.toast("Hãy dừng hẳn máy chủ trước khi khôi phục.");return;}
+        File server=ui.currentServer();
+        String id=ui.currentId();
+        confirm("Khôi phục bản "+date(BackupStore.stamp(file))+"?",
+            "Toàn bộ tệp và thư mục hiện tại, gồm world và plugin, sẽ được thay bằng nội dung ZIP. Không tạo bản sao tự động. Thao tác này không thể hoàn tác.",
+            ()->ui.managementTask(()->{
+                if(busy.get()||!id.equals(ui.currentId())) throw new IOException("Hãy dừng hẳn máy chủ đã chọn.");
+                FileWorkspace files=workspace(ui,id);
+                if(files.pending()>0) throw new IOException("Mở Tệp để áp dụng hoặc bỏ thay đổi đang chờ trước khi khôi phục.");
+                if(busy.get()) throw new IOException("Hãy dừng hẳn máy chủ trước khi khôi phục.");
+                files.settingsPending();
+                BackupStore.restore(server,file,()->!busy.get()&&instance==null,ServerService::log);
+                applyFileSettings(ui,id,Collections.singleton("server.properties"));
+                ui.runOnUiThread(()->ui.toast("Đã thay toàn bộ dữ liệu máy chủ bằng bản sao lưu."));
             }));
     }
-    private void chooseRestore() {
-        new AlertDialog.Builder(ui).setTitle("Nhập bản sao lưu Java/Paper").setItems(
-            new String[]{"Thay toàn bộ máy chủ","Chỉ thay thế giới, giữ plugin"},(dialog,index)->
-                confirm("Nhập ZIP?",(index==1?"Các thế giới hiện tại sẽ được thay thế.":"World, plugin và cấu hình của máy chủ hiện tại sẽ được thay thế.")+
-                    " Tạo bản sao tự động trước khi thay. Plugin Java trong ZIP có quyền truy cập dữ liệu ứng dụng.",()->{
-                        if (ui.managementLocked()) {ui.toast("Hãy dừng máy chủ trước.");return;}
-                        picker.edit().clear().putString("profile",ui.currentId()).putBoolean("worldsOnly",index==1).apply();
-                        ui.startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-                            .setType("application/zip"),IMPORT_BACKUP);
-                    })).setNegativeButton("Hủy",null).show();
-    }
-    private void chooseExport(int request,String relative,String filename) {
-        if (ui.managementLocked()) {ui.toast("Hãy dừng máy chủ và chờ xử lý xong.");return;}
-        picker.edit().clear().putString("profile",ui.currentId()).putString("path",relative).apply();
+    private void download(File file,String name) {
+        if(ui.managementLocked()) return;
+        picker.edit().clear().putString("profile",ui.currentId()).putString("path",file.getName()).apply();
         ui.startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-            .setType(request==EXPORT_BACKUP?"application/zip":"application/octet-stream")
-            .putExtra(Intent.EXTRA_TITLE,filename),request);
-    }
-    private void chooseBackupFolder() {
-        if (ui.managementLocked()) return;
-        picker.edit().clear().putString("profile",ui.currentId()).apply();
-        ui.startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|
-            Intent.FLAG_GRANT_WRITE_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION|Intent.FLAG_GRANT_PREFIX_URI_PERMISSION),LINK_BACKUP_FOLDER);
+            .setType("application/zip").putExtra(Intent.EXTRA_TITLE,name),EXPORT_BACKUP);
     }
     boolean result(int request,int result,Intent data) {
-        if (browser.result(request,result,data)) return true;
-        if (request!=EXPORT_FILE && request!=EXPORT_BACKUP && request!=IMPORT_BACKUP && request!=LINK_BACKUP_FOLDER) return false;
-        if (result!=Activity.RESULT_OK || data==null || data.getData()==null) return true;
-        if (!ui.currentId().equals(picker.getString("profile",""))) {ui.toast("Máy chủ đã thay đổi. Hãy chọn lại thao tác.");return true;}
+        if(browser.result(request,result,data)) return true;
+        if(request!=EXPORT_BACKUP) return false;
+        if(result!=Activity.RESULT_OK||data==null||data.getData()==null) return true;
+        if(!ui.currentId().equals(picker.getString("profile",""))) {ui.toast("Máy chủ đã thay đổi.");return true;}
         Uri uri=data.getData();
-        if (request==LINK_BACKUP_FOLDER) {
-            try {
-                int flags=data.getFlags()&(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
-                ui.getContentResolver().takePersistableUriPermission(uri,flags);
-                folders.edit().putString(ui.currentId(),uri.toString()).apply();ui.redraw();
-            } catch(SecurityException e) {ui.toast("Không giữ được quyền thư mục. Hãy chọn lại.");}
-            return true;
-        }
+        File directory=backupDirectory();
         String relative=picker.getString("path","");
-        boolean worldsOnly=picker.getBoolean("worldsOnly",false);
-        File server=ui.currentServer(), directory=backupDirectory();
         ui.managementTask(()->{
-            ServerService.flushFilesIfStopped(ui,ui.currentId());
-            if (request==IMPORT_BACKUP) {
-                try (InputStream in=ui.getContentResolver().openInputStream(uri)) {
-                    if (in==null) throw new IOException("Không mở được ZIP.");
-                    BackupStore.restore(server,directory,in,worldsOnly,ServerService::log);
-                    if (!worldsOnly) ui.restoreGameSettings(server);
-                }
-                ui.runOnUiThread(()->ui.toast("Đã khôi phục. Bản sao dữ liệu trước đó được giữ trên điện thoại."));
-            } else {
-                try (OutputStream out=ui.getContentResolver().openOutputStream(uri,"wt")) {
-                    if (out==null) throw new IOException("Không ghi được tệp đã chọn.");
-                    ServerFiles.copy(request==EXPORT_FILE?server:directory,relative,out);
-                }
-                ui.runOnUiThread(()->ui.toast("Đã xuất tệp."));
+            try(OutputStream out=ui.getContentResolver().openOutputStream(uri,"wt")) {
+                if(out==null) throw new IOException("Không ghi được ZIP.");
+                ServerFiles.copy(directory,relative,out);
             }
+            ui.runOnUiThread(()->ui.toast("Đã tải bản sao lưu về thiết bị."));
         });
         return true;
     }
@@ -345,8 +296,8 @@ final class ManagementPages {
         help("Người chơi và quyền quản trị","Xem danh sách trực tuyến, chạm tên để kick, ban, cấp/thu hồi OP hoặc chỉnh whitelist. OP có quyền quản trị, chỉ cấp cho người tin cậy. Các lệnh có kết quả trong Console. Tên Bedrock thường có dấu chấm ở đầu.",PEOPLE);
         help("TPS và tài nguyên","Mục tiêu là 20 TPS và dưới 50 ms mỗi tick. Xem biểu đồ và chạm để kiểm tra từng mẫu. Giảm tầm nhìn, số người chơi hoặc plugin nặng nếu máy nóng hoặc TPS thấp. RAM Java là heap; Android, runtime và Bedrock còn cần RAM riêng.",PERFORMANCE);
         help("Chạy nền khi mở Minecraft","Cho phép pin không hạn chế trong Cấu hình → Cài đặt chạy nền, bật thông báo và cho phép chạy nền theo hãng điện thoại. Mở Minecraft trên cùng điện thoại có thể làm thiếu RAM hoặc nóng máy. Android vẫn có thể dừng ứng dụng.",3);
-        help("Tệp và plugin","Tệp được lưu riêng cho từng máy chủ. Mở toàn bộ thư mục, sửa/lưu văn bản, tải lên/xuống, đổi tên, tạo và xóa. Khi máy chủ đang chạy, thay đổi chờ Khởi động lại; bản trước được giữ trong Thùng rác. Cài plugin Bukkit/Spigot/Paper Java tương thích 1.21.4 trong Plugin. Plugin Java có thể truy cập dữ liệu và mạng trong ứng dụng.",FILES);
-        help("Sao lưu và khôi phục","Dừng máy chủ, tạo bản sao máy chủ hoặc thế giới rồi Xuất ZIP ra ngoài ứng dụng. Khi nhập ZIP Java/Paper, chọn thay toàn bộ máy chủ hoặc chỉ các thế giới. Một bản sao tự động được tạo trước khôi phục. Có thể liên kết thư mục ngoài và đồng bộ các ZIP mới. World của bản web có thể dùng định dạng khác và không tự chuyển thành world Paper.",BACKUPS);
+        help("Tệp và plugin","Tệp được lưu riêng cho từng máy chủ. Mở toàn bộ thư mục, sửa/lưu văn bản, nhập tệp hoặc thư mục từ điện thoại, tải xuống, đổi tên, tạo và xóa. Khi máy chủ đang chạy, thay đổi chờ Khởi động lại; bản trước được giữ trong Thùng rác. Cài plugin Bukkit/Spigot/Paper Java tương thích 1.21.4 trong Plugin. Plugin Java có thể truy cập dữ liệu và mạng trong ứng dụng.",FILES);
+        help("Sao lưu và khôi phục","Dừng hẳn máy chủ rồi bấm Sao lưu. Ba ZIP mới nhất được giữ riêng cho máy chủ này. Tải về để giữ lâu hơn. Khôi phục thay toàn bộ thư mục máy chủ và không tạo thêm bản sao.",BACKUPS);
         help("Tài khoản","Xem thông tin relay, đổi mật khẩu hoặc thu hồi phiên các thiết bị khác. World và plugin vẫn nằm trên điện thoại và không đồng bộ theo tài khoản. Mật khẩu không được lưu, phiên được mã hóa bằng Android Keystore.",ACCOUNT);
         help("Cập nhật ứng dụng","Dừng và sao lưu máy chủ trước khi cập nhật. Cài APK có cùng chữ ký và versionCode cao hơn đè lên ứng dụng hiện tại. Không gỡ app hoặc xóa dữ liệu. Bản test dùng manifest riêng và cần cài thủ công bản stable có code cao hơn để về kênh chính thức.",4);
     }

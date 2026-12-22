@@ -31,34 +31,6 @@ final class FilesHelper {
         write(file,bytes.toByteArray());
     }
 
-    // Export world and plugin data only. Never follow plugin-created links or
-    // include downloaded runtime jars, caches, session state or tunnel keys.
-    static void backup(File server, OutputStream destination) throws IOException {
-        RestoreTransaction.recover(server);
-        try (WorldLocks held=WorldLocks.acquire(server); ZipOutputStream out=new ZipOutputStream(new BufferedOutputStream(destination))) {
-            out.setLevel(2);
-            if (!server.isDirectory() || Files.isSymbolicLink(server.toPath())) throw new IOException("Thiếu thư mục máy chủ.");
-            archive(server,"",out,0);
-        }
-    }
-    private static void archive(File dir,String prefix,ZipOutputStream out,int depth) throws IOException {
-        File[] files=dir.listFiles();
-        if (files==null || depth>64) throw new IOException("Không đọc được "+prefix);
-        if (!prefix.isEmpty()) { out.putNextEntry(new ZipEntry(prefix)); out.closeEntry(); }
-        for (File file:files) {
-            String name=file.getName();
-            if (Files.isSymbolicLink(file.toPath()) || name.contains("\\") || name.equals("session.lock")) continue;
-            if (depth==0 && name.matches("cache|libraries|versions|logs|crash-reports|paper[.]jar|eula[.]txt")) continue;
-            if (depth==1 && prefix.equals("plugins/") && name.equals(".paper-remapped")) continue;
-            if (file.isDirectory()) archive(file,prefix+name+"/",out,depth+1);
-            else if (file.isFile()) {
-                out.putNextEntry(new ZipEntry(prefix+name));
-                Files.copy(file.toPath(),out);
-                out.closeEntry();
-            }
-        }
-    }
-
     static String install(File dir,String name,InputStream in) throws IOException {
         if (name==null || !name.matches("(?i)[a-z0-9_][a-z0-9_.+ ()-]{0,115}[.]jar"))
             throw new IOException("Chọn tệp .jar có tên hợp lệ.");

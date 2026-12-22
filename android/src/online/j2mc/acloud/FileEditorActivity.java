@@ -23,7 +23,7 @@ public final class FileEditorActivity extends Panel {
     private TextView status,position;
     private Button save;
     private String profile,path,revision,original="",draft;
-    private boolean loaded,saving,highlighting,closing,discarded;
+    private boolean loaded,saving,highlighting,closing,discarded,modified;
     private int generation;
     private final Runnable draftWrite=()->persist();
     private final Runnable decorate=()->decorateCode();
@@ -55,11 +55,11 @@ public final class FileEditorActivity extends Panel {
         position=label("UTF-8",12,DIM,false);pad(position,16,10);add(root,position,0);setContentView(root);
         editor.addTextChangedListener(new TextWatcher(){
             public void beforeTextChanged(CharSequence s,int a,int c,int n){}public void onTextChanged(CharSequence s,int a,int b,int c){}
-            public void afterTextChanged(Editable value){if(!loaded||highlighting)return;update();clock.removeCallbacks(draftWrite);clock.postDelayed(draftWrite,700);clock.removeCallbacks(decorate);clock.postDelayed(decorate,250);}
+            public void afterTextChanged(Editable value){if(!loaded||highlighting)return;modified=true;update();clock.removeCallbacks(draftWrite);clock.postDelayed(draftWrite,700);clock.removeCallbacks(decorate);clock.postDelayed(decorate,250);}
         });
         editor.setOnClickListener(v->update());reload(false);
     }
-    private boolean dirty(){return loaded&&!editor.getText().toString().equals(original);}
+    private boolean dirty(){return loaded&&modified&&(editor.length()>100000||!original.contentEquals(editor.getText()));}
     private File draftFile(){return new File(getNoBackupFilesDir(),"editor-"+draft);}
     private void persist(){
         if(!loaded||discarded)return;
@@ -74,7 +74,11 @@ public final class FileEditorActivity extends Panel {
     private void update(){
         boolean changed=dirty();enable(save,loaded&&changed&&!saving&&FileWorkspace.writable(path));save.setText(saving?"Đang lưu…":changed?"Lưu *":"Lưu");
         int cursor=Math.max(0,editor.getSelectionStart()),line=1,column=1;CharSequence text=editor.getText();
-        for(int i=0;i<Math.min(cursor,text.length());i++){if(text.charAt(i)=='\n'){line++;column=1;}else column++;}
+        android.text.Layout layout=editor.getLayout();
+        if(layout!=null) {
+            line=layout.getLineForOffset(cursor)+1;
+            column=cursor-layout.getLineStart(line-1)+1;
+        } else for(int i=0;i<Math.min(cursor,text.length());i++){if(text.charAt(i)=='\n'){line++;column=1;}else column++;}
         position.setText("Dòng "+line+", cột "+column+"  ·  UTF-8  ·  "+text.length()+" ký tự");
     }
     private void reload(boolean confirm){
@@ -91,7 +95,7 @@ public final class FileEditorActivity extends Panel {
                 if(profile.equals(in.readUTF())&&path.equals(in.readUTF())){base=in.readUTF();int n=in.readInt();if(n<0||n>FileWorkspace.TEXT_LIMIT)throw new IOException();byte[] b=new byte[n];in.readFully(b);restored=new String(b,StandardCharsets.UTF_8);}
             }
             String content=restored==null?doc.text:restored,expected=base;
-            runOnUiThread(()->{if(isDestroyed()||ticket!=generation)return;loaded=false;original=doc.text;revision=expected;editor.setText(content);loaded=true;
+            runOnUiThread(()->{if(isDestroyed()||ticket!=generation)return;loaded=false;original=doc.text;revision=expected;editor.setText(content);modified=!original.equals(content);loaded=true;
                 editor.setEnabled(FileWorkspace.writable(path));status.setText(!FileWorkspace.writable(path)?"Chỉ xem · tệp do runtime quản lý":doc.pending?"Đã lưu · chờ khởi động lại để áp dụng":"Sửa nội dung rồi nhấn Lưu. Thay đổi khi đang chạy cần khởi động lại.");
                 if(path.equals("server.properties"))status.append(" Người chơi (1–32) và tầm nhìn (2–12) đồng bộ Cấu hình; kết nối do Acloud quản lý.");update();decorateCode();});
         }catch(Exception e){runOnUiThread(()->{if(!isDestroyed()){status.setText(e.getMessage());enable(save,false);}});}});
@@ -103,7 +107,7 @@ public final class FileEditorActivity extends Panel {
             boolean applied=false;String note="";
             try{applied=ServerService.flushFilesIfStopped(this,profile);}catch(IOException deferred){note=" Chưa áp dụng đầy đủ: "+deferred.getMessage();}
             FileWorkspace.Document doc=files.open(path);boolean disk=applied;String extra=note;
-            runOnUiThread(()->{if(isDestroyed())return;saving=false;original=text;revision=doc.revision;status.setText((disk?"Đã lưu vào máy chủ.":"Đã lưu · chờ khởi động lại để áp dụng.")+extra);update();persist();if(exit)closeEditor();});
+            runOnUiThread(()->{if(isDestroyed())return;saving=false;original=text;modified=!text.contentEquals(editor.getText());revision=doc.revision;status.setText((disk?"Đã lưu vào máy chủ.":"Đã lưu · chờ khởi động lại để áp dụng.")+extra);update();persist();if(exit&&!dirty())closeEditor();});
         }catch(Exception e){runOnUiThread(()->{if(!isDestroyed()){saving=false;status.setText(e.getMessage());toast(e.getMessage());update();}});}});
     }
     private void findNext(){

@@ -10,9 +10,9 @@ import java.util.zip.*;
 
 /** Durable copy-on-write changes. Paper's active files are never modified by staging. */
 final class FileWorkspace {
-    static final int TEXT_LIMIT=512*1024, MAX_OPERATIONS=200;
+    static final int TEXT_LIMIT=4*1024*1024, MAX_OPERATIONS=200;
     static final long UPLOAD_LIMIT=128L*1024*1024, QUEUE_LIMIT=512L*1024*1024;
-    private static final int PUT=1, DIRECTORY=2, MOVE=3, REMOVE=4, RESTORE=5;
+    private static final int PUT=1, DIRECTORY=2, MOVE=3, REMOVE=4, RESTORE=5, IMPORT=6;
     final File root, state;
     static final class Entry {
         final String name,path; final boolean directory,pending; final long size;
@@ -79,7 +79,8 @@ final class FileWorkspace {
             if(count<0||count>MAX_OPERATIONS||q.cursor<0||q.cursor>count)throw new IOException("Danh sách thay đổi không hợp lệ.");
             for(int i=0;i<count;i++) {
                 int type=in.readInt();String id=in.readUTF(),path=in.readUTF(),dest=in.readUTF();
-                if(type<PUT||type>RESTORE||!id.matches("[a-f0-9-]{36}"))throw new IOException("Thay đổi không hợp lệ.");
+                if(type<PUT||type>IMPORT||!id.matches("[a-f0-9-]{36}"))throw new IOException("Thay đổi không hợp lệ.");
+                if(type==IMPORT&&(!dest.matches("[0-9]{1,10}")||Long.parseLong(dest)>LocalImport.LIMIT))throw new IOException("Kích thước nhập không hợp lệ.");
                 check(path);if(type==MOVE)check(dest);
                 if(type==RESTORE&&!dest.matches("[a-f0-9-]{36}"))throw new IOException("Bản khôi phục không hợp lệ.");
                 q.ops.add(new Op(type,id,path,dest));
@@ -109,6 +110,11 @@ final class FileWorkspace {
         safe(path);String mapped=path;
         for(int i=q.ops.size()-1;i>=q.cursor;i--) {
             Op op=q.ops.get(i);
+            if(op.type==IMPORT&&below(mapped,op.path)) {
+                File base=payload(op.id);
+                if(!base.exists()&&q.applying) base=safe(op.path);
+                return physical(ServerFiles.resolve(base,mapped.equals(op.path)?"":mapped.substring(op.path.length()+1)));
+            }
             if(op.type==PUT && below(mapped,op.path))return mapped.equals(op.path)?physical(payload(op.id)):null;
             if(op.type==DIRECTORY && mapped.equals(op.path))return new Node(null,true);
             if(op.type==REMOVE && below(mapped,op.path))return null;
@@ -176,11 +182,11 @@ final class FileWorkspace {
         Queue q=read();Node n=node(path,q);
         if(n==null||n.directory)throw new IOException("Tệp không tồn tại.");
         if(!editable(path))throw new IOException("Tệp nhị phân chỉ hỗ trợ tải xuống, đổi tên hoặc xóa.");
-        if(n.file.length()>TEXT_LIMIT)throw new IOException("Trình soạn thảo hỗ trợ tệp văn bản tối đa 512 KiB.");
+        if(n.file.length()>TEXT_LIMIT)throw new IOException("Trình soạn thảo hỗ trợ tệp văn bản tối đa 4 MiB.");
         ByteArrayOutputStream bytes=new ByteArrayOutputStream();
         try(InputStream input=Files.newInputStream(n.file.toPath(),LinkOption.NOFOLLOW_LINKS)){
             byte[] buffer=new byte[8192];for(int count;(count=input.read(buffer))!=-1;){
-                if(bytes.size()+count>TEXT_LIMIT)throw new IOException("Tệp đang tăng kích thước và đã vượt giới hạn 512 KiB.");
+                if(bytes.size()+count>TEXT_LIMIT)throw new IOException("Tệp đang tăng kích thước và đã vượt giới hạn 4 MiB.");
                 bytes.write(buffer,0,count);
             }
         }
@@ -212,7 +218,7 @@ final class FileWorkspace {
             try(FileOutputStream out=new FileOutputStream(target)) {
                 byte[] bytes=new byte[65536];for(int n;(n=input.read(bytes))!=-1;) {
                     total+=n;if(total>UPLOAD_LIMIT||total+queued>QUEUE_LIMIT||state.getUsableSpace()<32L*1024*1024)throw new IOException("Tối đa 128 MiB/tệp, 512 MiB chờ và cần thêm dung lượng trống.");
-                    if(Thread.currentThread().isInterrupted())throw new IOException("Đã hủy tải lên.");out.write(bytes,0,n);
+                    if(Thread.currentThread().isInterrupted())throw new IOException("Đã hủy ghi tệp.");out.write(bytes,0,n);
                 }
                 out.getFD().sync();
             }
@@ -220,7 +226,75 @@ final class FileWorkspace {
             append(q,PUT,path,"",id);
         } catch(IOException|RuntimeException e){target.delete();throw e;}
     }}
-    private static void validatePayload(String path,File target) throws IOException {
+    /** A new subtree is one journal entry. Existing directories merge at their children. */
+    void importLocal(String folder,LocalImport batch) throws IOException {synchronized(FileWorkspace.class){
+        Queue q=writableQueue();
+        Node target=node(folder,q);
+        if(target==null||!target.directory) throw new IOException("Thư mục đích đã thay đổi.");
+        prepareState();
+        batch.available=Math.min(LocalImport.LIMIT,state.getUsableSpace()-32L*1024*1024);
+        long queued=0;
+        for(Op op:q.ops) if(op.type==IMPORT) queued+=Long.parseLong(op.destination);
+        batch.available=Math.min(batch.available,LocalImport.LIMIT-queued);
+        Set<String> destinations=new HashSet<>();
+        List<File> staging=new ArrayList<>();
+        boolean committed=false;
+        try {
+            for(LocalImport.Item item:batch.items) importOne(batch,item,folder,null,q,staging,destinations,0);
+            batch.progress.update(batch.bytes);
+            if(!staging.isEmpty()) write(q);
+            committed=true;
+        } finally {
+            if(!committed) for(File f:staging) ServerFiles.deleteTree(f);
+        }
+    }}
+    private void importOne(LocalImport batch,LocalImport.Item item,String folder,File stagedParent,
+                           Queue q,List<File> staging,Set<String> destinations,int depth) throws IOException {
+        if(depth>64||destinations.size()>=LocalImport.MAX_ENTRIES) throw new IOException("Thư mục quá sâu hoặc quá nhiều mục.");
+        String name=item.name,path=child(folder,name);
+        // Paper regenerates session locks and remapping caches. Never move those originals.
+        if(depth>0&&(path.endsWith("/session.lock")||path.equals("plugins/.paper-remapped"))) {
+            batch.skipped++;
+            return;
+        }
+        check(path);
+        Node existing=stagedParent==null?node(path,q):null;
+        if(existing!=null||destinations.contains(path)) {
+            if(batch.conflict==LocalImport.Conflict.KEEP_BOTH) {
+                int number=1;
+                do {
+                    name=LocalImport.alternate(item.name,item.directory(),number++);
+                    path=child(folder,name);
+                    check(path);
+                } while(destinations.contains(path)||stagedParent==null&&node(path,q)!=null);
+            } else if(existing!=null&&existing.directory&&item.directory()&&!destinations.contains(path)) {
+                destinations.add(path);
+                item.destination=path;
+                batch.copied.add(item);
+                for(LocalImport.Item next:item.children) importOne(batch,next,path,null,q,staging,destinations,depth+1);
+                return;
+            } else if(batch.conflict==LocalImport.Conflict.SKIP) {
+                batch.skipped++;return;
+            } else if(destinations.contains(path)||item.directory()||existing.directory) {
+                throw new IOException("Xung đột tên tại /"+path+". Chọn Giữ cả hai.");
+            }
+        }
+        destinations.add(path);
+        File output;
+        String id=null;
+        if(stagedParent==null) {
+            if(q.ops.size()>=MAX_OPERATIONS) throw new IOException("Quá 200 thay đổi chờ. Hãy chia nhỏ hoặc nhập vào thư mục mới.");
+            id=UUID.randomUUID().toString();
+            output=payload(id);
+            staging.add(output);
+        } else output=ServerFiles.resolve(stagedParent,name);
+        long before=batch.bytes;
+        batch.copy(item,output,path);
+        if(item.directory()) for(LocalImport.Item next:item.children)
+            importOne(batch,next,path,output,q,staging,destinations,depth+1);
+        if(id!=null) q.ops.add(new Op(IMPORT,id,path,Long.toString(batch.bytes-before)));
+    }
+    static void validatePayload(String path,File target) throws IOException {
         if(path.matches("(?i)plugins/[^/]+[.]jar"))try(ZipFile zip=new ZipFile(target)) {
             ZipEntry entry=zip.getEntry("plugin.yml");if(entry==null)entry=zip.getEntry("paper-plugin.yml");
             if(entry==null||entry.isDirectory()||entry.getSize()<1||entry.getSize()>1048576)throw new IOException("Plugin JAR thiếu mô tả Bukkit/Paper hợp lệ.");
@@ -278,7 +352,7 @@ final class FileWorkspace {
     void save(String path,String text,String expected) throws IOException {
         if(!StandardCharsets.UTF_8.newEncoder().canEncode(text))throw new IOException("Nội dung chứa ký tự Unicode chưa hoàn chỉnh.");
         byte[] data=text.getBytes(StandardCharsets.UTF_8);
-        if(!editable(path)||data.length>TEXT_LIMIT||text.indexOf('\0')>=0)throw new IOException("Chỉ lưu văn bản UTF-8 tối đa 512 KiB.");
+        if(!editable(path)||data.length>TEXT_LIMIT||text.indexOf('\0')>=0)throw new IOException("Chỉ lưu văn bản UTF-8 tối đa 4 MiB.");
         put(path,new ByteArrayInputStream(data),expected);
     }
     void mkdir(String path) throws IOException {synchronized(FileWorkspace.class){
@@ -351,18 +425,29 @@ final class FileWorkspace {
         try(FileOutputStream stream=new FileOutputStream(info);DataOutputStream out=new DataOutputStream(stream)) {out.writeUTF(path);out.flush();stream.getFD().sync();}
         Files.move(file.toPath(),data.toPath(),StandardCopyOption.ATOMIC_MOVE);
     }
+    void settingsPending() throws IOException {
+        prepareState();
+        FilesHelper.write(new File(state,"settings"),new byte[]{1});
+    }
     void settingsSynced() throws IOException {synchronized(FileWorkspace.class){Files.deleteIfExists(ServerFiles.resolve(state,"settings").toPath());}}
     interface Checkpoint {void reached(int operation)throws IOException;}
     Set<String> apply() throws IOException {return apply(null);}
     Set<String> apply(Checkpoint checkpoint) throws IOException {synchronized(FileWorkspace.class){
+        RestoreTransaction.recover(root);
         Queue q=read();Set<String> changed=new HashSet<>();if(ServerFiles.resolve(state,"settings").exists())changed.add("server.properties");if(q.ops.isEmpty())return changed;
-        prepareState();RestoreTransaction.recover(root);
+        prepareState();
         if(!root.isDirectory()&&!root.mkdirs())throw new IOException("Không tạo được thư mục máy chủ.");
         try(WorldLocks held=WorldLocks.acquire(root)) {
             q.applying=true;write(q);
             for(int i=q.cursor;i<q.ops.size();i++) {
                 Op op=q.ops.get(i);File file=safe(op.path);check(op.path);
-                if(op.type==PUT) {
+                if(op.type==IMPORT) {
+                    File from=payload(op.id);
+                    if(from.exists()) {
+                        retain(file,op.id,op.path);
+                        Files.move(from.toPath(),file.toPath(),StandardCopyOption.ATOMIC_MOVE);
+                    } else if(!file.exists()) throw new IOException("Thiếu dữ liệu nhập cho "+op.path);
+                } else if(op.type==PUT) {
                     retain(file,op.id,op.path);
                     File temp=File.createTempFile("acloud-edit-",".part",file.getParentFile());
                     try {Files.copy(payload(op.id).toPath(),temp.toPath(),StandardCopyOption.REPLACE_EXISTING);try(FileOutputStream out=new FileOutputStream(temp,true)){out.getFD().sync();}Files.move(temp.toPath(),file.toPath(),StandardCopyOption.ATOMIC_MOVE);}
@@ -381,7 +466,7 @@ final class FileWorkspace {
             }
             // Report all paths even when resuming a partially applied queue.
             for(Op op:q.ops){changed.add(op.path);if(op.type==MOVE)changed.add(op.destination);}
-            if(changed.contains("server.properties"))FilesHelper.write(new File(state,"settings"),new byte[]{1});
+            if(changed.contains("server.properties"))settingsPending();
             write(new Queue());
             File payloads=ServerFiles.resolve(state,"payloads");if(payloads.exists())try{ServerFiles.deleteTree(payloads);}catch(IOException ignored){}
         }

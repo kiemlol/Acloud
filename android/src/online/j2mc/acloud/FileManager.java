@@ -2,10 +2,8 @@ package online.j2mc.acloud;
 
 import android.app.*;
 import android.content.*;
-import android.database.Cursor;
 import android.net.Uri;
 import android.os.*;
-import android.provider.OpenableColumns;
 import android.text.*;
 import android.view.*;
 import android.widget.*;
@@ -16,7 +14,7 @@ import static online.j2mc.acloud.Panel.*;
 
 /** Compact whole-row navigation and live queued file operations. */
 final class FileManager {
-    private static final int UPLOAD=71,EXPORT=72,EDITOR=73,PAGE_SIZE=50;
+    private static final int IMPORT=71,EXPORT=72,EDITOR=73,TREE=74,PAGE_SIZE=50;
     private final MainActivity ui;
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private final Handler clock=new Handler(Looper.getMainLooper());
@@ -29,10 +27,11 @@ final class FileManager {
     private TextView selectedLabel;
     private int page,generation;
     private LinearLayout listing;
+    private AlertDialog progressDialog;
     private TextView summary,pending;
     private final Runnable search=()->{page=0;load();};
     FileManager(MainActivity ui){this.ui=ui;picker=ui.getSharedPreferences("file-picker",0);}
-    void close(){generation++;clock.removeCallbacksAndMessages(null);worker.shutdown();}
+    void close(){if(progressDialog!=null)progressDialog.dismiss();generation++;clock.removeCallbacksAndMessages(null);worker.shutdown();}
     void save(Bundle out){out.putString("files.profile",profile);out.putString("files.path",path);out.putString("files.query",query);out.putBoolean("files.desc",descending);out.putInt("files.page",page);out.putStringArrayList("files.selected",new ArrayList<>(selected));out.putBoolean("files.selecting",selecting);}
     void restore(Bundle in){if(in!=null){profile=in.getString("files.profile","");path=in.getString("files.path","");query=in.getString("files.query","");descending=in.getBoolean("files.desc");page=in.getInt("files.page");selecting=in.getBoolean("files.selecting");List<String> old=in.getStringArrayList("files.selected");if(old!=null)selected.addAll(old);}}
     private FileWorkspace workspace(){return ServerService.workspace(ui,ui.currentId());}
@@ -43,7 +42,7 @@ final class FileManager {
         LinearLayout heading=ui.box(true);ui.pad(heading,12,8);
         ui.grow(heading,ui.label(path.isEmpty()?"Thư mục gốc":"Tệp máy chủ",15,TEXT,true),0);
         heading.addView(ui.action(R.drawable.ic_restart,"Làm mới thư mục",DIM,this::load));
-        ImageButton more=ui.action(R.drawable.ic_plus,"Tạo, tải lên và quản lý thay đổi",LILAC,()->{});more.setOnClickListener(v->tools(more));heading.addView(more);ui.add(frame,heading,0);
+        ImageButton more=ui.action(R.drawable.ic_plus,"Tạo, nhập và quản lý thay đổi",LILAC,()->{});more.setOnClickListener(v->tools(more));heading.addView(more);ui.add(frame,heading,0);
         HorizontalScrollView breadcrumbs=new HorizontalScrollView(ui);breadcrumbs.setHorizontalScrollBarEnabled(false);LinearLayout line=ui.box(true);ui.pad(line,8,0);
         crumb(line,"Máy chủ","");String partial="";
         for(String part:path.split("/"))if(!part.isEmpty()){partial=partial.isEmpty()?part:partial+"/"+part;ui.inline(line,ui.label("/",13,DIM,false),0);crumb(line,part,partial);}
@@ -61,17 +60,18 @@ final class FileManager {
     }
     private void crumb(LinearLayout line,String text,String target){Button b=ui.button(text,0,()->{path=target;page=0;query="";selected.clear();selecting=false;ui.redraw();});b.setTextSize(12);b.setTextColor(target.equals(path)?TEXT:LILAC);ui.inline(line,b,0);}
     private void tools(View anchor){
-        PopupMenu menu=new PopupMenu(ui,anchor);String[] titles={"Tạo tệp văn bản","Tạo thư mục","Tải tệp lên","Khởi động lại máy chủ","Bỏ các thay đổi chưa áp dụng","Thùng rác và bản trước","Chọn nhiều tệp/thư mục","Chọn tất cả trong thư mục"};
+        PopupMenu menu=new PopupMenu(ui,anchor);String[] titles={"Tạo tệp văn bản","Tạo thư mục","Nhập tệp từ điện thoại","Nhập thư mục từ điện thoại","Khởi động lại máy chủ","Bỏ các thay đổi chưa áp dụng","Thùng rác và bản trước","Chọn nhiều tệp/thư mục","Chọn tất cả trong thư mục"};
         for(int i=0;i<titles.length;i++)menu.getMenu().add(0,i,i,titles[i]);
         menu.setOnMenuItemClickListener(item->{switch(item.getItemId()){
             case 0:name("Tạo tệp văn bản","config.yml",value->{String file=FileWorkspace.child(path,value);work(w->{w.save(file,"",null);});});break;
             case 1:name("Tạo thư mục","Tên thư mục",value->{String folder=FileWorkspace.child(path,value);work(w->w.mkdir(folder));});break;
-            case 2:pickUpload();break;
-            case 3:ui.requestRestart();break;
-            case 4:confirm("Bỏ thay đổi đang chờ?","Bỏ những thay đổi chưa áp dụng. Thay đổi đã áp dụng sẽ giữ nguyên; bản trước nằm trong Thùng rác.",()->work(FileWorkspace::discard));break;
-            case 5:trash();break;
-            case 6:selecting=true;ui.redraw();break;
-            case 7:selecting=true;selected.clear();for(FileWorkspace.Entry e:shown){if(selected.size()==FileWorkspace.MAX_OPERATIONS)break;selected.add(e.path);}ui.redraw();break;
+            case 2:pickImport(false);break;
+            case 3:pickImport(true);break;
+            case 4:ui.requestRestart();break;
+            case 5:confirm("Bỏ thay đổi đang chờ?","Bỏ những thay đổi chưa áp dụng. Thay đổi đã áp dụng sẽ giữ nguyên; bản trước nằm trong Thùng rác.",()->work(FileWorkspace::discard));break;
+            case 6:trash();break;
+            case 7:selecting=true;ui.redraw();break;
+            case 8:selecting=true;selected.clear();for(FileWorkspace.Entry e:shown){if(selected.size()==FileWorkspace.MAX_OPERATIONS)break;selected.add(e.path);}ui.redraw();break;
         }return true;});menu.show();
     }
     private interface Named{void run(String name)throws Exception;}
@@ -172,7 +172,7 @@ final class FileManager {
         LinearLayout form=ui.box(false);ui.pad(form,18,8);EditText destination=ui.field("Để trống để giải nén tại đây",false);
         destination.setText(entry.name.substring(0,entry.name.length()-4));ui.add(form,destination,0);
         CheckBox replace=new CheckBox(ui);replace.setText("Thay thế các tệp trùng tên");replace.setTextColor(TEXT);ui.add(form,replace,10);
-        ui.add(form,ui.label("Tối đa 200 mục và 512 MiB chờ; ZIP world lớn dùng Sao lưu. Khi đang chạy, kết quả chờ khởi động lại. Chỉ giải nén ZIP đáng tin cậy; plugin Java có thể truy cập dữ liệu ứng dụng.",12,DIM,false),8);
+        ui.add(form,ui.label("Tối đa 200 mục và 512 MiB chờ. Với ZIP lớn, giải nén trên điện thoại rồi nhập thư mục. Khi đang chạy, kết quả chờ khởi động lại. Chỉ giải nén ZIP đáng tin cậy; plugin Java có thể truy cập dữ liệu ứng dụng.",12,DIM,false),8);
         String folder=path;
         AlertDialog dialog=new AlertDialog.Builder(ui).setTitle("Giải nén "+entry.name).setView(form).setNegativeButton("Hủy",null).setPositiveButton("Giải nén",null).create();
         dialog.setOnShowListener(d->dialog.getButton(-1).setOnClickListener(v->{try{
@@ -190,9 +190,13 @@ final class FileManager {
             ui.runOnUiThread(()->{processing=false;if(!ui.isDestroyed()&&activeProfile.equals(ui.currentId())){if(complete)success.run();ui.toast(result);load();}});
         });
     }
-    private void pickUpload(){
+    private void pickImport(boolean tree){
         picker.edit().clear().putString("profile",ui.currentId()).putString("folder",path).apply();
-        ui.startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE),UPLOAD);
+        Intent intent=new Intent(tree?Intent.ACTION_OPEN_DOCUMENT_TREE:Intent.ACTION_OPEN_DOCUMENT);
+        if(!tree) intent.setType("*/*").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true);
+        intent.putExtra(Intent.EXTRA_LOCAL_ONLY,true);
+        try {ui.startActivityForResult(intent,tree?TREE:IMPORT);}
+        catch(ActivityNotFoundException failure) {ui.toast("Không tìm thấy trình chọn tệp trên điện thoại.");}
     }
     private void pickExport(String relative,String name){
         picker.edit().clear().putString("profile",ui.currentId()).putString("path",relative).apply();
@@ -200,21 +204,103 @@ final class FileManager {
     }
     boolean result(int request,int result,Intent intent){
         if(request==EDITOR){ui.redraw();return true;}
-        if(request!=UPLOAD&&request!=EXPORT)return false;
-        if(result!=Activity.RESULT_OK||intent==null||intent.getData()==null)return true;
+        if(request!=IMPORT&&request!=TREE&&request!=EXPORT)return false;
+        if(result!=Activity.RESULT_OK||intent==null||(intent.getData()==null&&(request!=IMPORT||intent.getClipData()==null)))return true;
         if(!ui.currentId().equals(picker.getString("profile",""))){ui.toast("Máy chủ đã thay đổi. Hãy chọn lại thao tác.");return true;}
         Uri uri=intent.getData();String target=picker.getString("path",""),folder=picker.getString("folder","");
         if(request==EXPORT){work(w->{try(OutputStream out=ui.getContentResolver().openOutputStream(uri,"wt")){if(out==null)throw new IOException("Không ghi được tệp.");w.copy(target,out);}});return true;}
-        String activeProfile=ui.currentId();FileWorkspace files=workspace();
-        worker.execute(()->{try{
-            String name;
-            try(Cursor c=ui.getContentResolver().query(uri,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){if(c==null||!c.moveToFirst())throw new IOException("Không đọc được tên tệp.");name=c.getString(0);}
-            String path=FileWorkspace.child(folder,name),expected=files.revision(path);
-            ui.runOnUiThread(()->{if(ui.isDestroyed()||!activeProfile.equals(ui.currentId()))return;
-                Runnable upload=()->work(w->{try(InputStream in=ui.getContentResolver().openInputStream(uri)){if(in==null)throw new IOException("Không đọc được tệp.");w.put(path,in,expected);}});
-                if(name.toLowerCase(Locale.ROOT).endsWith(".jar")||expected!=null)confirm("Tải lên "+name+"?",(expected!=null?"Tệp hiện có sẽ được thay thế. ":"")+"Khi đang chạy, thay đổi chờ khởi động lại. Plugin JAR có thể đọc/sửa dữ liệu và truy cập mạng của ứng dụng.",upload);else upload.run();
+        scan(intent,request==TREE,folder);
+        return true;
+    }
+    private void scan(Intent data,boolean tree,String folder) {
+        if(processing) {ui.toast("Đang xử lý thao tác trước.");return;}
+        processing=true;
+        String selectedProfile=ui.currentId();
+        ui.toast("Đang đọc danh sách đã chọn…");
+        worker.execute(()->{
+            try {
+                PhoneDocuments docs=new PhoneDocuments(ui.getContentResolver(),data,tree);
+                ui.runOnUiThread(()->{
+                    processing=false;
+                    if(!ui.isDestroyed()&&selectedProfile.equals(ui.currentId())&&ui.currentPage()==ManagementPages.FILES)
+                        importOptions(docs,folder,selectedProfile);
+                });
+            } catch(Exception error) {
+                ui.runOnUiThread(()->{processing=false;if(!ui.isDestroyed())ui.toast("Không đọc được lựa chọn. "+error.getMessage());});
+            }
+        });
+    }
+    private void importOptions(PhoneDocuments docs,String folder,String id) {
+        LinearLayout form=ui.box(false);ui.pad(form,20,8);
+        String from=docs.roots.size()==1?docs.roots.get(0).name:docs.roots.size()+" mục đã chọn";
+        ui.add(form,ui.label(from+"  →  /"+folder,15,TEXT,true),0);
+        ui.add(form,ui.label(docs.folders+" thư mục · "+docs.files+" tệp"+(docs.known?" · "+size(docs.total):""),13,DIM,false),8);
+        ui.add(form,ui.label("Nếu trùng tên",14,LILAC,true),16);
+        RadioGroup options=new RadioGroup(ui);
+        String[] labels={"Giữ cả hai (đổi tên bản nhập)","Gộp thư mục, bỏ qua tệp trùng","Gộp thư mục, ghi đè tệp trùng"};
+        for(int i=0;i<labels.length;i++) {
+            RadioButton b=new RadioButton(ui);b.setId(i+1);b.setText(labels[i]);b.setTextColor(TEXT);options.addView(b);
+        }
+        options.check(1);ui.add(form,options,4);
+        CheckBox move=new CheckBox(ui);
+        move.setText("Di chuyển · xóa bản gốc sau khi kiểm tra");move.setTextColor(TEXT);
+        if(docs.canMove&&!ui.managementLocked()) ui.add(form,move,12);
+        else ui.add(form,ui.label("Chỉ sao chép khi máy chủ đang chạy hoặc nguồn không cấp quyền xóa.",13,DIM,false),12);
+        ui.add(form,ui.label("Chỉ nhập dữ liệu đáng tin cậy. Plugin JAR có thể truy cập dữ liệu và mạng. Bỏ qua session.lock và bộ nhớ đệm .paper-remapped trong thư mục. Khi máy chủ đang chạy, khởi động lại để áp dụng.",13,GOLD,false),12);
+        ScrollView scroll=new ScrollView(ui);scroll.addView(form);
+        AlertDialog dialog=new AlertDialog.Builder(ui).setTitle("Nhập từ điện thoại").setView(scroll)
+            .setNegativeButton("Hủy",null).setPositiveButton("Sao chép",(d,w)->{
+                LocalImport.Conflict conflict=LocalImport.Conflict.values()[options.getCheckedRadioButtonId()-1];
+                if(move.isChecked()&&ui.managementLocked()) {ui.toast("Hãy dừng máy chủ để di chuyển.");return;}
+                if(id.equals(ui.currentId())) transfer(docs,folder,id,conflict,move.isChecked());
+            }).create();
+        move.setOnCheckedChangeListener((b,on)->dialog.getButton(-1).setText(on?"Di chuyển":"Sao chép"));
+        dialog.show();
+    }
+    private void transfer(PhoneDocuments docs,String folder,String id,LocalImport.Conflict conflict,boolean move) {
+        processing=true;
+        FileWorkspace files=workspace();
+        LinearLayout form=ui.box(false);ui.pad(form,20,12);
+        ProgressBar bar=new ProgressBar(ui,null,android.R.attr.progressBarStyleHorizontal);
+        boolean measured=docs.known&&docs.total>0;
+        bar.setIndeterminate(!measured);bar.setMax(100);ui.add(form,bar,0);
+        TextView detail=ui.label("Đang chuẩn bị…",14,TEXT,false);ui.add(form,detail,12);
+        AlertDialog dialog=new AlertDialog.Builder(ui).setTitle(move?"Đang di chuyển":"Đang sao chép")
+            .setView(form).setCancelable(false).create();
+        progressDialog=dialog;dialog.show();
+        long start=SystemClock.elapsedRealtime();long[] last={0};
+        LocalImport batch=new LocalImport(docs.roots,conflict,move,bytes->{
+            long now=SystemClock.elapsedRealtime();
+            if(now-last[0]<150)return;
+            last[0]=now;
+            int percent=measured?(int)Math.min(100,bytes*100/docs.total):0;
+            String label=size(bytes)+(measured?" / "+size(docs.total)+" · "+percent+"%":"")
+                +" · "+size(bytes*1000/Math.max(1,now-start))+"/s";
+            ui.runOnUiThread(()->{if(!ui.isDestroyed()){bar.setProgress(percent);detail.setText(label);}});
+        });
+        worker.execute(()->{
+            String message;
+            try {
+                synchronized(FileWorkspace.class) {
+                    if(move&&ServerService.busy.get()) throw new IOException("Cần dừng máy chủ để di chuyển.");
+                    files.importLocal(folder,batch);
+                    ui.runOnUiThread(()->{if(!ui.isDestroyed()){bar.setProgress(100);detail.setText(move?"Đang kiểm tra bản sao…":"Đang hoàn tất…");}});
+                    boolean applied=ServerService.flushFilesIfStopped(ui,id);
+                    int kept=move&&applied&&!ServerService.busy.get()?batch.removeOriginals(files.root):move?batch.copied.size():0;
+                    message="Đã nhập "+batch.copied.size()+" mục"+(batch.skipped>0?", bỏ qua "+batch.skipped:"")+"."
+                        +(applied?"":" Khởi động lại để áp dụng.")+(kept>0?" Còn "+kept+" mục gốc trên điện thoại.":"");
+                }
+            } catch(Exception error) {
+                message="Chưa hoàn tất. "+error.getMessage()+(move?" Bản gốc được giữ lại.":"");
+            }
+            String result=message;
+            ui.runOnUiThread(()->{
+                processing=false;
+                if(ui.isDestroyed())return;
+                dialog.dismiss();progressDialog=null;ui.toast(result);
+                if(id.equals(ui.currentId())&&ui.currentPage()==ManagementPages.FILES)load();
             });
-        }catch(Exception e){ui.runOnUiThread(()->ui.toast(e.getMessage()));}});return true;
+        });
     }
     private void trash(){
         String activeProfile=ui.currentId();FileWorkspace files=workspace();
