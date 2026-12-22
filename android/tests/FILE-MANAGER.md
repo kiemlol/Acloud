@@ -24,3 +24,14 @@ Unverified: touch/keyboard/rotation and document-provider behavior on Android,
 real foreground service restart with Paper and Java/Bedrock players, vendor power
 management and update data retention on physical phones. Lifecycle smoke checks
 from 0.3.4 are historical and do not verify this changed implementation.
+
+
+Official run 51094780649 passed build, original-key signing and separate publication
+approval. The production APK has the expected ARM64 launcher, monitor, file manager,
+editor and restart classes, no debug flag or test instrumentation, version 0.3.5
+and code 15. Its signed payload matches the reviewed unsigned APK. The exact public
+APK URL was anonymously downloaded and matched the signed artifact and original
+certificate; the fixed stable URL returned the matching code and SHA-256. The
+previous code 14 manifest was independently downloaded and matched the preserved
+repository copy. These artifact checks do not establish Android UI/lifecycle or
+real-player behavior.

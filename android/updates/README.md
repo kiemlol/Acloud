@@ -44,8 +44,8 @@ failed save. Test builds use no trust bypass and have no silent install path.
 
 ## Stable channel and approval
 
-Stable 0.3.4 (code 14) was published after both owner approvals in
-[run 51077618843](https://github.com/kiemlol/Acloud/actions/runs/51077618843).
+Stable 0.3.5 (code 15) was published after both owner approvals in
+[run 51094780649](https://github.com/kiemlol/Acloud/actions/runs/51094780649).
 The public APK matches the signed artifact and the original certificate. A local build alone does not publish it. The only discovery
 URL is https://github.com/kiemlol/Acloud/releases/download/android-stable/latest.json.
 It is independent of the branch, tags and GitHub's “latest release” selection.
@@ -63,7 +63,7 @@ Keep the stable pointer unchanged until the owner approves publication. The
    bash tests/check-updates.sh dist/Acloud-0.3.0-arm64.apk build/Acloud-5.apk build/Acloud-6.apk dist/Acloud-0.3.1-arm64.apk build/Acloud-8.apk build/Acloud.apk
    ```
    Here build/Acloud.apk must have been made by running bash build.sh without test arguments.
-2. Publish the approved APK as Acloud-0.3.4-arm64.apk on the final android-v0.3.4
+2. Publish the approved APK as Acloud-0.3.5-arm64.apk on the final android-v0.3.5
    GitHub Release. Keep prereleases and drafts out of the stable pointer.
 3. Download the exact public asset link over HTTPS without authentication.
    Verify byte equality to the local APK, apksigner verification, the original
@@ -123,12 +123,13 @@ The previous code 13 manifest is archived as `previous-13-51077618843.json`
 on the android-stable release. No previous APK or source tag was replaced.
 
 
-## Preparing 0.3.5 (code 15)
+## Published 0.3.5 (code 15)
 
 The owner requested official publication after automated checks, without another
-emulator test. Use the protected signing and publication approvals. Stable 0.3.4
-remains active until the approved APK is public and verified; its APK/source/tag
-and manifest are preserved. No package or signing identity changes.
+emulator test. Both protected approvals completed in run 51094780649. The public
+APK is byte-identical to the signed artifact, and the fixed stable feed returns
+code 15. The 0.3.4 APK/source/tag and historical manifest remain preserved.
+No package or signing identity changes.
 
 The file overlay, private drafts and trash are new app-private state; Paper
 worlds/plugins/settings keep their paths and formats. Stop/export a backup before
@@ -136,3 +137,12 @@ upgrading. Before any forward-version rollback to the 0.3.4 implementation,
 apply or discard pending changes in 0.3.5 and restore anything needed from trash.
 The old app does not present this new overlay/trash UI. A rollback APK must use
 code 16 or higher once code 15 is distributed. Do not uninstall to downgrade.
+
+
+Release source: android-v0.3.5 at 84acc3103185f978960afcf3c8d318f8c990ccb6.
+APK SHA-256: abfe9e642820bdebd39872df7e8cff15a56df3c9b94d7b6d1d216a68d7f9e1aa.
+The exact public asset was anonymously downloaded and independently checked for
+original certificate, payload equality and matching stable manifest metadata.
+The archived previous offer is previous-14-51094780649.json on android-stable.
+Run 51093171505 was canceled before any artifact/signing so the final request
+could include the bounded, consistent editor-snapshot revision fix.

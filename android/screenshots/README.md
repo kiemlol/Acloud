@@ -1,3 +1,9 @@
+# Acloud Android 0.3.5
+
+The file manager/editor and one-tap restart UI changed in 0.3.5. The owner asked
+for automated checks without another emulator run, so no new device screenshots
+are claimed. The images below are historical 0.3.4/earlier fixtures.
+
 # Acloud Android 0.3.4
 
 Native management pages on a software Android 15 emulator. The server is stopped;

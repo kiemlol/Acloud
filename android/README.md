@@ -1,6 +1,6 @@
 # Acloud Android 0.3.5
 
-> This source prepares stable 0.3.5 (code 15). Published 0.3.4/code 14 remains the fallback until approval and verification. Keep the existing app installed when upgrading. See [updates](updates/README.md) and [rollback](updates/ROLLBACK.md).
+> Stable 0.3.5 (code 15) is published with the original signing certificate. Keep the existing app installed when upgrading. The preserved 0.3.4/code 14 fallback and forward-version rollback procedure are documented in [rollback](updates/ROLLBACK.md). See [updates](updates/README.md).
 
 A native Java dashboard and a foreground service for one Paper 1.21.4
 build 232 process at a time. The first release targets 64-bit ARM devices
@@ -194,7 +194,7 @@ instructions are Vietnamese.
 | --- | --- |
 | Players | Online names from the Paper monitor, kick, ban/pardon, OP/deOP and whitelist commands. Paper reports command outcomes in Console. |
 | Performance | Up to 60 service-recorded TPS samples, touch inspection, average tick time, loaded chunks, entities, player count and JVM used/allocated heap. Stale data is shown as unavailable. |
-| Files | Whole-server folders, compact clickable rows, breadcrumbs/search/order, a UTF-8 editor, create/upload/download/rename/delete, durable live changes and recoverable previous/deleted entries. Symbolic links are not opened. |
+| Files | Whole-server folders, compact clickable rows, breadcrumbs/search/order, a UTF-8 editor, create/upload/download/ZIP extraction/rename/multi-select moves/delete, durable live changes and recoverable previous/deleted entries. Symbolic links are not opened. |
 | Backups | Local server/world ZIP creation, ZIP export/import, restore with an automatic before-restore backup, deletion of saved ZIPs and copying new ZIPs to a persistently linked SAF folder. |
 | Account | Panel user, authenticated relay limits, Bedrock availability, password changes with cookie rotation, other-device session revocation and explicit logout. |
 | Guide | Linked instructions for hosting, editions, player permissions, performance, background operation, files/plugins, backups, account and APK upgrades. |

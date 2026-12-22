@@ -37,9 +37,9 @@ preview use Re-run jobs on the run page or update the request notes.
   Press Reject to stop. Do not approve if the commit, workflow, build tools,
   secrets handling, or artifacts differ from the reviewed request.
 
-Stable 0.3.4 uses code 14. The live file manager/restart submission is 0.3.5
-with code 15. Keep the 0.3.4 release/tag and manifest as fallback. After code 15
-is distributed, use code 16 or higher for another submission.
+Stable 0.3.5 uses code 15 and includes the live file manager/restart changes.
+Keep the 0.3.4/code 14 release, source tag and historical manifest as fallback.
+Use code 16 or higher for another submission after checking distributed builds.
 Use a higher code than every build that users might already have installed.
 An approved test can be upgraded with the next stable APK manually.
 The test channel never sees stable offers. Keep the ID online.j2mc.acloud.

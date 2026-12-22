@@ -40,7 +40,8 @@ The Paper 1.21.4 runtime pins and world layout remain unchanged in 0.3.4.
   8bdf727748fb4506b620d07d8335bdef6f44f641, versionCode 14.
 - APK https://github.com/kiemlol/Acloud/releases/download/android-v0.3.4/Acloud-0.3.4-arm64.apk
 - SHA-256 eb18b2e31317ecfd4573ca30fe5ca58280c3a6cb4e519735a811ee081346ca15.
-- Historical manifest: previous-stable-0.3.4.json in this directory.
+- Historical manifest: previous-stable-0.3.4.json in this directory, also preserved at
+  https://github.com/kiemlol/Acloud/releases/download/android-stable/previous-14-51094780649.json.
 - A verified APK, stable manifest and exact-tag source archive are preserved in
   the workspace as well; the original GitHub release/tag remain the durable copy.
 
