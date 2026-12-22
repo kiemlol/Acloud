@@ -1,6 +1,6 @@
 # Acloud Android
 
-This branch previews local imports and full ZIP snapshots. The public 0.3.5 APK predates these changes.
+Version 0.3.6 (code 17) adds local imports and full ZIP snapshots. The 0.3.5 APK predates these changes.
 
 > Stable 0.3.5 (code 15) is published with the original signing certificate. Keep the existing app installed when upgrading. The preserved 0.3.4/code 14 fallback and forward-version rollback procedure are documented in [rollback](updates/ROLLBACK.md). See [updates](updates/README.md).
 

@@ -51,3 +51,16 @@ file operations and recover anything needed from trash in 0.3.5 first. The 0.3.4
 implementation does not display the new private overlay/trash state. Back up
 active server data externally before installation. Do not uninstall or replace
 an existing release asset.
+
+## Preserved 0.3.5 before local imports and full snapshots
+
+- Original tag android-v0.3.5 at 84acc3103185f978960afcf3c8d318f8c990ccb6, code 15.
+- APK https://github.com/kiemlol/Acloud/releases/download/android-v0.3.5/Acloud-0.3.5-arm64.apk
+- SHA-256 abfe9e642820bdebd39872df7e8cff15a56df3c9b94d7b6d1d216a68d7f9e1aa.
+- The exact stable offer is archived in previous-stable-0.3.5.json.
+
+After distributing code 17, any rollback needs a fresh code of at least 18
+with the same package ID and signing certificate. Before rolling back, apply
+or discard pending local imports, stop Paper and export all needed snapshots.
+The old app does not understand the new import operation or snapshot format.
+Keep the existing installation and old release assets intact.
