@@ -44,10 +44,11 @@ failed save. Test builds use no trust bypass and have no silent install path.
 
 ## Stable channel and approval
 
-The default build is a **local candidate** (code 9, 0.3.2). The only discovery
+The default build is a **local candidate** (code 13, 0.3.3). The only discovery
 URL is https://github.com/kiemlol/Acloud/releases/download/android-stable/latest.json.
 It is independent of the branch, tags and GitHub's “latest release” selection.
-No CI or build step publishes anything. If the asset does not exist, the
+Local builds publish nothing. The release workflow publishes only after separate
+owner approvals for signing and publication. If the asset does not exist, the
 automatic check fails silently. Manual checks report an error.
 
 Keep the stable pointer unchanged until the owner approves publication. The
@@ -60,7 +61,7 @@ Keep the stable pointer unchanged until the owner approves publication. The
    bash tests/check-updates.sh dist/Acloud-0.3.0-arm64.apk build/Acloud-5.apk build/Acloud-6.apk dist/Acloud-0.3.1-arm64.apk build/Acloud-8.apk build/Acloud.apk
    ```
    Here build/Acloud.apk must have been made by running bash build.sh without test arguments.
-2. Publish the approved APK as Acloud-0.3.2-arm64.apk on the final android-v0.3.2
+2. Publish the approved APK as Acloud-0.3.3-arm64.apk on the final android-v0.3.3
    GitHub Release. Keep prereleases and drafts out of the stable pointer.
 3. Download the exact public asset link over HTTPS without authentication.
    Verify byte equality to the local APK, apksigner verification, the original
@@ -93,3 +94,13 @@ Mojang services key request after TLS initialization failed. On the next
 launch the app restores all five names locally after verifying the pinned
 OpenJDK file hashes. Update these hashes with the JDK pin. Run
 `bash test.sh --runtime` to test extraction and migration.
+
+## Moving from test.12 to stable 0.3.3
+
+The stable 0.3.3 candidate uses code 13, above test.12 code 12. Once approved,
+install the stable APK manually over test.12 with the original app still
+installed. The package ID and original signing certificate stay the same.
+The stable build uses the stable manifest and does not retain the test feed
+selection. World, plugins, profiles and the device-local saved session keep
+the same storage locations. Stop the server and export a backup first.
+Actual Android installation and data retention still require device testing.

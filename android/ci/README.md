@@ -37,8 +37,9 @@ preview use Re-run jobs on the run page or update the request notes.
   Press Reject to stop. Do not approve if the commit, workflow, build tools,
   secrets handling, or artifacts differ from the reviewed request.
 
-The background/session fix requests test code 12 after signed test code 11.
-Use code 13 or higher for a later submission, after checking distributed builds.
+The background/session fix shipped as test code 12. The stable 0.3.3 candidate
+requests code 13. Use code 14 or higher for a later submission, after checking
+distributed builds.
 Use a higher code than every build that users might already have installed.
 An approved test can be upgraded with the next stable APK manually.
 The test channel never sees stable offers. Keep the ID online.j2mc.acloud.
@@ -83,5 +84,6 @@ latest release or updates the stable manifest. Leave `request.json` unchanged
 when sharing an existing build so another build is not started.
 
 A prerelease asset link has no Actions artifact expiry and supports anonymous
-downloads while the repository, release and asset remain available. Physical
-device testing is still required before an official release.
+downloads while the repository, release and asset remain available. Public sharing does
+not establish real-device compatibility. Report any device testing that remains
+unverified when preparing an official release.

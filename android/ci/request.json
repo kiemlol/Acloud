@@ -1,5 +1,5 @@
 {
-  "mode": "test",
-  "versionCode": 12,
-  "notes": "Thử nghiệm sửa mất đăng nhập khi mở lại ứng dụng. Lưu phiên mã hóa trên thiết bị, giữ phiên khi mất mạng và xác thực lại khi nối relay. Khôi phục thời gian đánh thức Java, giữ Wi-Fi và bổ sung cài đặt chạy nền khi về Home hoặc mở Minecraft. Cần kiểm chứng TPS trên điện thoại thật. Không cập nhật kênh ổn định."
+  "mode": "release",
+  "versionCode": 13,
+  "notes": "Acloud Android 0.3.3 chuyển các thay đổi của test.12 sang kênh ổn định. Lưu phiên đăng nhập mã hóa trên thiết bị, giữ phiên khi mạng gián đoạn và kiểm tra phiên khi nối lại relay. Cải thiện thời gian đánh thức Java, giữ Wi-Fi và bổ sung cài đặt chạy nền khi về Home, mở Minecraft hoặc tắt màn hình. Bao gồm chuẩn bị bộ nhớ đệm khối và chờ tick đầu tiên trước khi mở relay. Cài đè lên bản chính thức hoặc test.12, giữ nguyên dữ liệu. Dừng máy chủ và sao lưu trước khi cập nhật. Chưa xác nhận đầy đủ trên điện thoại thật, TPS khi chơi cùng thiết bị và kết nối người chơi Bedrock thực tế."
 }

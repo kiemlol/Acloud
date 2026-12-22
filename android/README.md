@@ -1,6 +1,6 @@
-# Acloud Android 0.3.2
+# Acloud Android 0.3.3
 
-> Use **Cài đặt → Kiểm tra cập nhật** in 0.3.1. Install 0.3.2 manually over 0.3.0 or a test build to join the stable channel. See [update channels and testing](updates/README.md).
+> Source for the 0.3.3 release candidate (code 13), based on test.12. Publication requires separate owner approvals for signing and release. After publication, stable users can use **Cài đặt → Kiểm tra cập nhật**. Test.12 users install the approved stable APK over the existing app to return to the stable channel. See [update channels and testing](updates/README.md).
 
 A native Java dashboard and a foreground service for one Paper 1.21.4
 build 232 process at a time. The first release targets 64-bit ARM devices
@@ -28,8 +28,8 @@ The Console trash icon clears the in-memory display only.
 ## Run
 
 1. Stop the server and export a backup before upgrading. Keep the existing
-   app installed to preserve its local data. Install the [signed APK](https://github.com/kiemlol/Acloud/releases/download/android-v0.3.2/Acloud-0.3.2-arm64.apk)
-   ([SHA-256](https://github.com/kiemlol/Acloud/releases/download/android-v0.3.2/Acloud-0.3.2-arm64.apk.sha256)). Create a server via **Máy chủ** or use the default
+   app installed to preserve its local data. Install the [signed APK](https://github.com/kiemlol/Acloud/releases/download/android-v0.3.3/Acloud-0.3.3-arm64.apk)
+   ([SHA-256](https://github.com/kiemlol/Acloud/releases/download/android-v0.3.3/Acloud-0.3.3-arm64.apk.sha256)). Create a server via **Máy chủ** or use the default
    server. Manage heap, processor count, player cap and distance in **Cấu hình**.
 2. For a public Java address, sign in to your existing panel.j2mc.online
    account before starting. Otherwise connect locally to 127.0.0.1:25565.
@@ -172,8 +172,8 @@ JLI starts. Host JSON is a test-only dependency in tests/dependencies.lock.
 The existing Java and Bedrock relay interoperability checks remain enabled.
 These host checks do not exercise Android Keystore or vendor power management.
 
-For the signed test.12 candidate, keep the current app installed and install over
-it. Sign in once to create the saved session. Allow background operation when
+For the test.12 changes promoted into the stable 0.3.3 candidate, keep the
+current app installed and install the approved APK over it. Sign in once to create the saved session. Allow background operation when
 prompted, return and start the server. Compare foreground, Home, another app,
 Minecraft and screen-off operation for at least ten minutes each. Record TPS,
 relay connectivity and available RAM. A disconnect must keep the account and
@@ -181,4 +181,4 @@ retry. Stop the server, force-stop and reopen the app, and check the saved login
 Revoke this session from the panel and verify that only a confirmed expiry asks
 for login again. Explicit logout must stay logged out after reopening. Check
 world and plugin data after installing and after a clean stop. Device results
-are still required before a production rollout.
+have not been verified in this environment.
