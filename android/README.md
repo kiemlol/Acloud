@@ -2,7 +2,7 @@
 
 Version 0.3.6 (code 17) adds local imports and full ZIP snapshots. The 0.3.5 APK predates these changes.
 
-> Stable 0.3.5 (code 15) is published with the original signing certificate. Keep the existing app installed when upgrading. The preserved 0.3.4/code 14 fallback and forward-version rollback procedure are documented in [rollback](updates/ROLLBACK.md). See [updates](updates/README.md).
+> Stable 0.3.6 (code 17) is published with the original signing certificate. Keep the existing app installed when upgrading. The preserved 0.3.5/code 15 fallback and forward-version rollback procedure are documented in [rollback](updates/ROLLBACK.md). See [updates](updates/README.md).
 
 A native Java dashboard and a foreground service for one Paper 1.21.4
 build 232 process at a time. The first release targets 64-bit ARM devices
@@ -30,8 +30,8 @@ The Console trash icon clears the in-memory display only.
 ## Run
 
 1. Stop the server and export a backup before upgrading. Keep the existing
-   app installed to preserve its local data. Install the [signed APK](https://github.com/kiemlol/Acloud/releases/download/android-v0.3.5/Acloud-0.3.5-arm64.apk)
-   ([SHA-256](https://github.com/kiemlol/Acloud/releases/download/android-v0.3.5/Acloud-0.3.5-arm64.apk.sha256)). Create a server via **Máy chủ** or use the default
+   app installed to preserve its local data. Install the [signed APK](https://github.com/kiemlol/Acloud/releases/download/android-v0.3.6/Acloud-0.3.6-arm64.apk)
+   ([SHA-256](https://github.com/kiemlol/Acloud/releases/download/android-v0.3.6/Acloud-0.3.6-arm64.apk.sha256)). Create a server via **Máy chủ** or use the default
    server. Manage heap, processor count, player cap and distance in **Cấu hình**.
 2. For a public Java address, sign in to your existing panel.j2mc.online
    account before starting. Otherwise connect locally to 127.0.0.1:25565.

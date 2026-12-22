@@ -44,8 +44,8 @@ failed save. Test builds use no trust bypass and have no silent install path.
 
 ## Stable channel and approval
 
-Stable 0.3.5 (code 15) was published after both owner approvals in
-[run 51094780649](https://github.com/kiemlol/Acloud/actions/runs/51094780649).
+Stable 0.3.6 (code 17) was published after both owner approvals in
+[run 51110898033](https://github.com/kiemlol/Acloud/actions/runs/51110898033).
 The public APK matches the signed artifact and the original certificate. A local build alone does not publish it. The only discovery
 URL is https://github.com/kiemlol/Acloud/releases/download/android-stable/latest.json.
 It is independent of the branch, tags and GitHub's “latest release” selection.
@@ -63,7 +63,7 @@ Keep the stable pointer unchanged until the owner approves publication. The
    bash tests/check-updates.sh dist/Acloud-0.3.0-arm64.apk build/Acloud-5.apk build/Acloud-6.apk dist/Acloud-0.3.1-arm64.apk build/Acloud-8.apk build/Acloud.apk
    ```
    Here build/Acloud.apk must have been made by running bash build.sh without test arguments.
-2. Publish the approved APK as Acloud-0.3.5-arm64.apk on the final android-v0.3.5
+2. Publish the approved APK as Acloud-0.3.6-arm64.apk on the final android-v0.3.6
    GitHub Release. Keep prereleases and drafts out of the stable pointer.
 3. Download the exact public asset link over HTTPS without authentication.
    Verify byte equality to the local APK, apksigner verification, the original
@@ -146,3 +146,17 @@ original certificate, payload equality and matching stable manifest metadata.
 The archived previous offer is previous-14-51094780649.json on android-stable.
 Run 51093171505 was canceled before any artifact/signing so the final request
 could include the bounded, consistent editor-snapshot revision fix.
+
+## Published 0.3.6 (code 17)
+
+The release tag android-v0.3.6 points to bb9af14cdf0eecc667c46c9ba482cbb2142cbdfb.
+The original-key APK downloaded anonymously matches the signed artifact.
+SHA-256 372b518951fbf64499d486a15ea08d6769e579fad34ca774ebd820cf8b1cd2d1.
+The fixed stable URL returned code 17. The update parser shared by stable
+0.3.2 through 0.3.5 accepted this manifest on the host. Physical upgrades,
+Android document providers, device performance and real player behavior remain
+unverified. No emulator was used for this release.
+
+The preceding code 15 manifest on android-stable is archived as
+previous-15-51110898033.json and matches previous-stable-0.3.5.json.
+See [rollback](ROLLBACK.md) before downgrading features with a higher code.
