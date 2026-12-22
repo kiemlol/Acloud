@@ -44,6 +44,8 @@ public final class FileWorkspaceTest {
         List<FileWorkspace.Trash> trash=reopened.trash();FileWorkspace.Trash world=trash.stream().filter(t->t.path.equals("world")).findFirst().orElseThrow(AssertionError::new);
         reopened.restore(world.id);reject(()->reopened.restore(world.id,true));check(has(reopened.list("world","",false),"region"));crashResume(reopened);check(read(root,"world/region/a.mca").equals("region"));
         String config="plugins/Final/config.yml";
+        FileWorkspace.Document viewed=reopened.open(config);write(root,config,"runtime changed after editor opened");
+        reject(()->reopened.save(config,"stale edit",viewed.revision));check(read(root,config).equals("runtime changed after editor opened"));
         reopened.save(config,"resumed\n",reopened.open(config).revision);crashResume(reopened);check(read(root,config).equals("resumed\n"));
         reopened.rename("plugins/Final/nested","moved");crashResume(reopened);check(new File(root,"plugins/Final/moved/commands.mcfunction").isFile());
         reopened.mkdir("empty");crashResume(reopened);check(new File(root,"empty").isDirectory());

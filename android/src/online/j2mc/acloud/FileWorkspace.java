@@ -177,10 +177,18 @@ final class FileWorkspace {
         if(n==null||n.directory)throw new IOException("Tệp không tồn tại.");
         if(!editable(path))throw new IOException("Tệp nhị phân chỉ hỗ trợ tải xuống, đổi tên hoặc xóa.");
         if(n.file.length()>TEXT_LIMIT)throw new IOException("Trình soạn thảo hỗ trợ tệp văn bản tối đa 512 KiB.");
-        byte[] data=Files.readAllBytes(n.file.toPath());
+        ByteArrayOutputStream bytes=new ByteArrayOutputStream();
+        try(InputStream input=Files.newInputStream(n.file.toPath(),LinkOption.NOFOLLOW_LINKS)){
+            byte[] buffer=new byte[8192];for(int count;(count=input.read(buffer))!=-1;){
+                if(bytes.size()+count>TEXT_LIMIT)throw new IOException("Tệp đang tăng kích thước và đã vượt giới hạn 512 KiB.");
+                bytes.write(buffer,0,count);
+            }
+        }
+        byte[] data=bytes.toByteArray();
         for(byte b:data)if(b==0)throw new IOException("Đây là tệp nhị phân, không thể sửa bằng trình văn bản.");
-        try {return new Document(StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(data)).toString(),revision(n.file),affected(path,q));}
+        try {return new Document(StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(data)).toString(),Installer.hex(MessageDigest.getInstance("SHA-256").digest(data)),affected(path,q));}
         catch(CharacterCodingException e){throw new IOException("Tệp không dùng UTF-8, hãy tải xuống để sửa bằng công cụ phù hợp.");}
+        catch(NoSuchAlgorithmException impossible){throw new IOException(impossible);}
     }}
     private Queue writableQueue() throws IOException {
         Queue q=read();if(q.applying)throw new IOException("Cần hoàn tất áp dụng thay đổi. Hãy khởi động lại máy chủ.");
