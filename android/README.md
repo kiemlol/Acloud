@@ -1,6 +1,6 @@
 # Acloud Android 0.3.3
 
-> Source for the 0.3.3 release candidate (code 13), based on test.12. Publication requires separate owner approvals for signing and release. After publication, stable users can use **Cài đặt → Kiểm tra cập nhật**. Test.12 users install the approved stable APK over the existing app to return to the stable channel. See [update channels and testing](updates/README.md).
+> Stable 0.3.3 (code 13) includes the test.12 changes. Stable users can use **Cài đặt → Kiểm tra cập nhật**. Test.12 users install the signed stable APK over the existing app to return to the stable channel. See [update channels and testing](updates/README.md).
 
 A native Java dashboard and a foreground service for one Paper 1.21.4
 build 232 process at a time. The first release targets 64-bit ARM devices
@@ -172,8 +172,8 @@ JLI starts. Host JSON is a test-only dependency in tests/dependencies.lock.
 The existing Java and Bedrock relay interoperability checks remain enabled.
 These host checks do not exercise Android Keystore or vendor power management.
 
-For the test.12 changes promoted into the stable 0.3.3 candidate, keep the
-current app installed and install the approved APK over it. Sign in once to create the saved session. Allow background operation when
+For stable 0.3.3, keep the current app installed and install the approved
+APK over it. Sign in once to create the saved session. Allow background operation when
 prompted, return and start the server. Compare foreground, Home, another app,
 Minecraft and screen-off operation for at least ten minutes each. Record TPS,
 relay connectivity and available RAM. A disconnect must keep the account and

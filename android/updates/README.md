@@ -44,7 +44,7 @@ failed save. Test builds use no trust bypass and have no silent install path.
 
 ## Stable channel and approval
 
-The default build is a **local candidate** (code 13, 0.3.3). The only discovery
+The stable release is 0.3.3 (code 13). A local build alone does not publish it. The only discovery
 URL is https://github.com/kiemlol/Acloud/releases/download/android-stable/latest.json.
 It is independent of the branch, tags and GitHub's “latest release” selection.
 Local builds publish nothing. The release workflow publishes only after separate
@@ -97,8 +97,7 @@ OpenJDK file hashes. Update these hashes with the JDK pin. Run
 
 ## Moving from test.12 to stable 0.3.3
 
-The stable 0.3.3 candidate uses code 13, above test.12 code 12. Once approved,
-install the stable APK manually over test.12 with the original app still
+Stable 0.3.3 uses code 13, above test.12 code 12. Install the stable APK manually over test.12 with the original app still
 installed. The package ID and original signing certificate stay the same.
 The stable build uses the stable manifest and does not retain the test feed
 selection. World, plugins, profiles and the device-local saved session keep

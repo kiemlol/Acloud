@@ -37,8 +37,7 @@ preview use Re-run jobs on the run page or update the request notes.
   Press Reject to stop. Do not approve if the commit, workflow, build tools,
   secrets handling, or artifacts differ from the reviewed request.
 
-The background/session fix shipped as test code 12. The stable 0.3.3 candidate
-requests code 13. Use code 14 or higher for a later submission, after checking
+The background/session fix shipped as test code 12 and stable 0.3.3 code 13. Use code 14 or higher for a later submission, after checking
 distributed builds.
 Use a higher code than every build that users might already have installed.
 An approved test can be upgraded with the next stable APK manually.
@@ -87,3 +86,18 @@ A prerelease asset link has no Actions artifact expiry and supports anonymous
 downloads while the repository, release and asset remain available. Public sharing does
 not establish real-device compatibility. Report any device testing that remains
 unverified when preparing an official release.
+
+## Stable 0.3.3 publication recovery
+
+The owner approved signing and publication in run 51057142005. The original APK
+was published and verified, but GitHub returned cached 0.3.2 manifest content
+after the asset rename. The job restored the previous offer and remains marked
+failed in its history. The approved candidate was then independently checked
+against the signed artifact and public APK, restored as latest.json and verified
+through both a fresh query URL and the fixed public URL. The previous code 9
+manifest remains archived. No APK rebuild or signing was needed for recovery.
+
+The publisher now uses distinct public cache keys before and after renaming
+latest.json, and checks the release asset ID and digest as well as downloaded
+bytes. This avoids rolling back a correct pointer because of an old cached
+redirect. APK verification still uses the exact immutable public download URL.

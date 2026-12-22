@@ -21,6 +21,11 @@ fetch() {
   curl --proto '=https' --proto-redir '=https' --max-time 120 --retry 4 --retry-all-errors \
     -H 'Cache-Control: no-cache' -fsSL "$1" -o "$2"
 }
+# Renaming a release asset can leave the old redirect cached at the fixed URL.
+# Use distinct public query keys before and after publication, then verify bytes.
+fetch_manifest() {
+  fetch "$base/android-stable/latest.json?acloud-manifest=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$1" "$2"
+}
 verify() {
   echo "$APK_SHA  $1" | sha256sum -c -
   apksigner verify --print-certs "$1" > cert.txt
@@ -35,7 +40,7 @@ rename_asset() {
 }
 verify "$apk"
 sha256sum "$apk" > "$apk.sha256"
-fetch "$base/android-stable/latest.json" old.json
+fetch_manifest before old.json
 jq -e --argjson code "$CODE" '.channel=="stable" and (.versionCode|type)=="number" and .versionCode < $code' old.json
 old_sha=sha256:$(sha256sum old.json | cut -d' ' -f1)
 old_id=$(channel | jq -er --arg sha "$old_sha" '.assets[]|select(.name=="latest.json" and .digest==$sha)|.id')
@@ -78,7 +83,9 @@ trap 'restore' EXIT
 rename_asset "$old_id" "$archive"
 rename_asset "$new_id" latest.json
 for attempt in 1 2 3 4 5; do
-  if fetch "$base/android-stable/latest.json" live.json && cmp "$candidate" live.json; then
+  if channel | jq -e --argjson id "$new_id" --arg sha "$new_sha" \
+      'any(.assets[]; .name=="latest.json" and .id==$id and .digest==$sha)' >/dev/null &&
+      fetch_manifest "after-$attempt" live.json && cmp "$candidate" live.json; then
     trap - EXIT
     printf 'Verified [%s](%s)\n' "$apk" "$url" >> "$GITHUB_STEP_SUMMARY"
     exit 0
