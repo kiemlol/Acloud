@@ -1,3 +1,17 @@
+# Acloud Android 0.3.4
+
+Native management pages on a software Android 15 emulator. The server is stopped;
+account and file contents are local test fixtures. These screenshots do not
+represent an ARM64 Paper or real-player test.
+
+![Management navigation](management-navigation.png)
+
+![UTF-8 file preview](management-files.png)
+
+![Panel account controls with a dummy account](management-account.png)
+
+![Local ZIP backup controls](management-backups.png)
+
 # Acloud Android 0.3.0 alpha
 
 Cross-play on an Android 9 emulator with the server stopped.

@@ -44,8 +44,9 @@ failed save. Test builds use no trust bypass and have no silent install path.
 
 ## Stable channel and approval
 
-This source prepares stable 0.3.4 (code 14). The published release stays 0.3.3
-(code 13) until publication approval. A local build alone does not publish it. The only discovery
+Stable 0.3.4 (code 14) was published after both owner approvals in
+[run 51077618843](https://github.com/kiemlol/Acloud/actions/runs/51077618843).
+The public APK matches the signed artifact and the original certificate. A local build alone does not publish it. The only discovery
 URL is https://github.com/kiemlol/Acloud/releases/download/android-stable/latest.json.
 It is independent of the branch, tags and GitHub's “latest release” selection.
 Local builds publish nothing. The release workflow publishes only after separate
@@ -113,3 +114,10 @@ The saved session format continues to read the 0.3.3 payload and appends optiona
 relay-limit metadata that the 0.3.3 decoder can ignore. Backup ZIPs use standard
 Java/Paper files. The 0.3.3 APK, source tag and stable manifest are preserved as
 described in [rollback](ROLLBACK.md).
+
+The release source is tag `android-v0.3.4`, commit
+`8bdf727748fb4506b620d07d8335bdef6f44f641`. APK SHA-256 is
+`eb18b2e31317ecfd4573ca30fe5ca58280c3a6cb4e519735a811ee081346ca15`.
+The fixed public manifest was independently downloaded and verified as code 14.
+The previous code 13 manifest is archived as `previous-13-51077618843.json`
+on the android-stable release. No previous APK or source tag was replaced.

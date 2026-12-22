@@ -1,6 +1,6 @@
 # Acloud Android 0.3.4
 
-> This source prepares stable 0.3.4 (code 14). The published fallback remains [0.3.3](https://github.com/kiemlol/Acloud/releases/tag/android-v0.3.3) until the owner approves publication. Keep the existing app installed when upgrading. See [updates](updates/README.md) and [rollback](updates/ROLLBACK.md).
+> Stable 0.3.4 (code 14) is published with the original signing certificate. Keep the existing app installed when upgrading. The preserved [0.3.3 fallback](https://github.com/kiemlol/Acloud/releases/tag/android-v0.3.3) and forward-version recovery procedure are documented in [rollback](updates/ROLLBACK.md). See [updates](updates/README.md).
 
 A native Java dashboard and a foreground service for one Paper 1.21.4
 build 232 process at a time. The first release targets 64-bit ARM devices

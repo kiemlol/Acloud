@@ -27,6 +27,20 @@ checks release planning and publication guards. A local UI harness uses dummy
 account/player/metric fixtures and a disposable signing key; it is excluded from
 production sources and artifacts. It cannot start the ARM64 Paper launcher.
 
+On the software Android 15 x86_64 emulator, the management file/ZIP/world-lock
+and interrupted-restore suite passed. Android Keystore session save/reopen and
+construction of all six native page views passed. Targeted touch smoke checks
+covered page navigation, UTF-8 file preview, opening/canceling the password form,
+the linked guide and local ZIP creation. Repeated System UI ANRs interrupted
+earlier attempts. Full SAF picker export/import, persistent folder grants and
+provider synchronization have not been verified. No end-to-end SAF result is claimed.
+
+The official ARM64 build, host tests, signing and publication completed in
+[run 51077618843](https://github.com/kiemlol/Acloud/actions/runs/51077618843).
+The anonymously downloaded APK was byte-identical to the signed artifact, had
+versionCode 14 and the official certificate, and the fixed stable manifest
+returned the matching version and digest.
+
 The repository-wide quick check is blocked by the missing Rust/Cargo toolchain
 in this workspace and 136 existing provenance findings. No Rust crates, game
 mechanics or relay production configuration were changed.

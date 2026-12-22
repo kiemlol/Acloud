@@ -9,6 +9,8 @@ original release and tag. No replacement APK is uploaded over these assets.
 - APK SHA-256 a313bac0aad9b0dfacebaa832d8c6407796a444339cd6f801c42b71a4ffecc52.
 - The saved manifest is previous-stable-0.3.3.json in this directory. It is a
   historical copy and is not the live update pointer.
+- Publication of 0.3.4 also preserved the previous live manifest at
+  https://github.com/kiemlol/Acloud/releases/download/android-stable/previous-13-51077618843.json.
 - Original signer SHA-256 180e59e007d61881d6213526829d83f88ff59c751221f2aa8c872343c3755080.
 
 A verified copy of the APK, checksum, source archive, release metadata and stable
