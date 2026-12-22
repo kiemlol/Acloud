@@ -37,7 +37,8 @@ preview use Re-run jobs on the run page or update the request notes.
   Press Reject to stop. Do not approve if the commit, workflow, build tools,
   secrets handling, or artifacts differ from the reviewed request.
 
-For example, use test code 10 and release code 11 after stable code 9.
+The background/session fix requests test code 12 after signed test code 11.
+Use code 13 or higher for a later submission, after checking distributed builds.
 Use a higher code than every build that users might already have installed.
 An approved test can be upgraded with the next stable APK manually.
 The test channel never sees stable offers. Keep the ID online.j2mc.acloud.

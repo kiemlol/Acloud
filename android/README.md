@@ -33,8 +33,11 @@ The Console trash icon clears the in-memory display only.
    server. Manage heap, processor count, player cap and distance in **Cấu hình**.
 2. For a public Java address, sign in to your existing panel.j2mc.online
    account before starting. Otherwise connect locally to 127.0.0.1:25565.
-   Account sessions live in memory. Each profile is local to the app on
-   this device. Changing the relay login does not isolate local files.
+   The session is encrypted with a device-local Android Keystore key in the
+   no-backup directory. The app restores it after process death without saving
+   the password. Remembered panel sessions last up to 30 days and can be revoked
+   from the panel. Explicit logout deletes the local session before revocation.
+   Each profile is local to the app on this device. Changing the relay login does not isolate local files.
 3. Open **Plugin** to pick trusted Paper or Spigot .jar files for 1.21.4
    (up to 128 MiB per file). Their descriptors are checked before installation.
    This is not a security sandbox. Java plugins can access app data, other
@@ -102,8 +105,15 @@ off the switch restores the Java-only launch path.
 
 The CPU setting is -XX:ActiveProcessorCount, a JVM concurrency hint. The RAM
 value is -Xmx. Native allocations and the app consume additional memory.
-The foreground service holds a partial wake lock while running. Android can
-still suspend or terminate it. An external power supply does not prevent
+The foreground service holds a partial wake lock and a best-effort Wi-Fi lock
+while running. Under **Cấu hình → Cài đặt chạy nền**, allow unrestricted battery
+use for Home, switching to Minecraft and screen-off operation. Android's system
+prompt requires user approval. Some vendors also have their own background app
+settings. The native launcher resets inherited timer slack before starting Java
+so background timer coalescing is not passed into new JVM threads. The service
+restores normal launching-thread priority before spawning native children.
+Android can still suspend or terminate the processes, especially when a Minecraft
+client competes for RAM. A killed server is not restarted automatically. An external power supply does not prevent
 thermal throttling. Test under supervision on each target device.
 
 In Java-only mode Paper binds to loopback in online mode. The authenticated relay passes
@@ -153,3 +163,22 @@ not accept the EULA or start a game. Test the APK's lifecycle, notifications
 and actual player connections on Android before considering a production rollout.
 
 For builds from another workspace, see [Android CI and approval](ci/README.md).
+
+## Background and session regression checks
+
+`bash test.sh` verifies remembered login, reopening encrypted session data,
+network errors versus confirmed HTTP 401 expiry, and native timer slack before
+JLI starts. Host JSON is a test-only dependency in tests/dependencies.lock.
+The existing Java and Bedrock relay interoperability checks remain enabled.
+These host checks do not exercise Android Keystore or vendor power management.
+
+For the signed test.12 candidate, keep the current app installed and install over
+it. Sign in once to create the saved session. Allow background operation when
+prompted, return and start the server. Compare foreground, Home, another app,
+Minecraft and screen-off operation for at least ten minutes each. Record TPS,
+relay connectivity and available RAM. A disconnect must keep the account and
+retry. Stop the server, force-stop and reopen the app, and check the saved login.
+Revoke this session from the panel and verify that only a confirmed expiry asks
+for login again. Explicit logout must stay logged out after reopening. Check
+world and plugin data after installing and after a clean stop. Device results
+are still required before a production rollout.

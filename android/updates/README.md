@@ -84,8 +84,7 @@ Do not uninstall or clear app storage.
 
 The Android JVM disables spark's background profiler because its native Linux
 library needs glibc. Manual profiling and Paper configuration files are unchanged.
-Acloud waits for Paper's completion message or the first completed game tick
-before connecting the relay. If there is no tick 20 or 60 seconds after the
+Acloud waits for the first completed game tick before connecting the relay. If there is no tick 20 or 60 seconds after the
 dashboard plugin starts, copy the latest `[Acloud]` stack sample from Console.
 
 The installer honors GNU tar long file names. Older installations truncated

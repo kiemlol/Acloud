@@ -32,6 +32,7 @@ public final class ServerService extends Service {
     static final ExecutorService io=Executors.newSingleThreadExecutor();
     private final Installer installer=new Installer(this::phase);
     private PowerManager.WakeLock wake;
+    private android.net.wifi.WifiManager.WifiLock wifi;
     volatile boolean stopping;
     private volatile Process javaProcess;
     private volatile UpdateStop updateStop;
@@ -85,8 +86,6 @@ public final class ServerService extends Service {
         getSystemService(NotificationManager.class).createNotificationChannel(
             new NotificationChannel(CHANNEL,"Máy chủ Minecraft",NotificationManager.IMPORTANCE_LOW));
         startForeground(NOTIFICATION,notification());
-        wake=getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"Acloud:Paper");
-        wake.acquire();
         new Thread(()->runServer(intent),"paper-host").start();
         return START_NOT_STICKY;
     }
@@ -99,6 +98,20 @@ public final class ServerService extends Service {
         boolean failed=false;
         int result=-1;
         try {
+            PowerManager power=getSystemService(PowerManager.class);
+            wake=power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"Acloud:Paper");
+            wake.acquire();
+            try {
+                android.net.wifi.WifiManager manager=(android.net.wifi.WifiManager)
+                    getApplicationContext().getSystemService(WIFI_SERVICE);
+                if (manager!=null) {
+                    wifi=manager.createWifiLock(android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF,"Acloud:relay");
+                    wifi.acquire();
+                }
+            } catch(RuntimeException e) { log("Không giữ được Wi-Fi khi chạy nền. Kiểm tra cài đặt pin và mạng."); }
+            log(power.isIgnoringBatteryOptimizations(getPackageName())
+                ?"Chạy nền · đã được miễn tối ưu pin."
+                :"Chạy nền · Android đang tối ưu pin. Mở Cấu hình → Cài đặt chạy nền nếu TPS giảm hoặc relay ngắt khi chuyển ứng dụng.");
             File root=getFilesDir();
             String id=intent.getStringExtra("id");
             world=folder(this,id);
@@ -131,6 +144,7 @@ public final class ServerService extends Service {
                         cores,via,builder.command());
                     if (stopping) return;
                     phase("Đang mở cổng Bedrock");
+                    android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_DEFAULT);
                     cross.start(new File(getApplicationInfo().nativeLibraryDir,"libcross.so"),ServerService::log,()->{
                         if (stopping) return;
                         log("Bộ chuyển đổi Bedrock đã thoát. Đang dừng Paper để bảo vệ thế giới.");
@@ -146,6 +160,8 @@ public final class ServerService extends Service {
                 env.put("HOME",world.toString());
                 env.put("TMPDIR",getCacheDir().toString());
                 phase("Đang mở Paper");
+                // Avoid passing a background thread priority into the JVM.
+                android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_DEFAULT);
                 javaProcess=builder.start();
                 if (stopping) javaProcess.destroy();
                 try (BufferedReader reader=new BufferedReader(new InputStreamReader(javaProcess.getInputStream(),StandardCharsets.UTF_8))) {
@@ -192,7 +208,8 @@ public final class ServerService extends Service {
             boolean error=failed || proxyFailed;
             boolean saved=!error && updateStop!=null && updateStop.complete(result);
             new Handler(Looper.getMainLooper()).post(()->{
-                if (wake.isHeld()) wake.release();
+                if (wifi!=null && wifi.isHeld()) wifi.release();
+                if (wake!=null && wake.isHeld()) wake.release();
                 status=error ? "Lỗi · xem Console" : "Đã dừng";
                 address="";
                 bedrockAddress="";
@@ -210,29 +227,48 @@ public final class ServerService extends Service {
 
     private void connect(String id, Account session) {
         connector=new Thread(()->{
-            try (Tunnel t=new Tunnel(Account.HTTP,session.socket,session.pin,name,PORT,new File(getFilesDir(),id+".identity"))) {
-                relay=t;
-                int delay=3;
-                while (!stopping) {
-                    try {
+            int delay=3;
+            while (!stopping) {
+                boolean[] connected={false};
+                try {
+                    // Validate the saved cookie and fetch the current authenticated relay configuration.
+                    Account current=session.refresh();
+                    if (stopping) return;
+                    try (Tunnel t=new Tunnel(Account.HTTP,current.socket,current.pin,name,PORT,
+                            new File(getFilesDir(),id+".identity"))) {
+                        relay=t;
+                        if (stopping) return;
                         t.serve(host->{
                             if (stopping) return;
+                            connected[0]=true;
                             address=host;
                             phase("Đang chạy");
                             log("Địa chỉ Java · "+host);
-                            if (bedrockEnabled && session.bedrock) openBedrock(session,host);
+                            if (bedrockEnabled && current.bedrock) openBedrock(current,host);
                         });
-                    } catch(Exception e) {
-                        closeBedrock();
-                        if (stopping) return;
-                        address="127.0.0.1:"+PORT;
-                        phase("Đang nối lại relay");
-                        log("Relay · "+e+". Kiểm tra tài khoản và giới hạn máy chủ.");
-                        Thread.sleep(delay*1000L);
-                        delay=Math.min(60,delay*2);
                     }
-                }
-            } catch(Exception e) { if (!stopping) log("Relay · "+e); }
+                } catch(Account.Expired e) {
+                    closeBedrock();
+                    if (stopping) return;
+                    new AccountStore(this).clear();
+                    if (account==session) account=null;
+                    address="127.0.0.1:"+PORT;
+                    phase("Phiên đăng nhập hết hạn · Paper vẫn chạy trên thiết bị");
+                    log(e.getMessage());
+                    return;
+                } catch(Exception e) {
+                    closeBedrock();
+                    if (stopping) return;
+                    address="127.0.0.1:"+PORT;
+                    phase("Đang nối lại relay");
+                    if (connected[0]) delay=3;
+                    log("Relay bị gián đoạn ("+e.getClass().getSimpleName()+") · thử lại sau "+delay+
+                        " giây. Phiên đăng nhập vẫn được giữ.");
+                    try { Thread.sleep(delay*1000L); }
+                    catch(InterruptedException interrupted) { Thread.currentThread().interrupt(); return; }
+                    delay=Math.min(60,delay*2);
+                } finally { relay=null; }
+            }
         },"relay");
         connector.start();
     }
@@ -306,6 +342,11 @@ public final class ServerService extends Service {
             },"stop-watch").start();
         }
         new Thread(this::disconnect,"relay-close").start();
+    }
+    @Override public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (level==TRIM_MEMORY_RUNNING_LOW || level==TRIM_MEMORY_RUNNING_CRITICAL)
+            log("Android báo thiếu RAM. Chạy Minecraft cùng máy chủ có thể làm giảm TPS hoặc khiến hệ thống dừng ứng dụng. Hãy giảm heap và khoảng cách hiển thị.");
     }
     public void onDestroy() {
         if (instance==this) stopServer();

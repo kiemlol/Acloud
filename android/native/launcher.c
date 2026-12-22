@@ -3,12 +3,19 @@
 #include <dlfcn.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <sys/prctl.h>
 
 typedef int (*launch_fn)(int, char **, int, const char **, int, const char **,
                          const char *, const char *, const char *, const char *,
                          unsigned char, unsigned char, unsigned char, int);
 
 int main(int argc, char **argv) {
+    // Android can give the launching thread a large timer slack while the UI
+    // is in the background. Linux children inherit it, including JVM threads.
+    // Paper parks until the next 50 ms tick. Coalescing those waits can lower TPS
+    // even when the server thread is idle. Restore the normal Linux 50 us slack.
+    if (prctl(PR_SET_TIMERSLACK, 50000UL, 0UL, 0UL, 0UL) != 0)
+        perror("Acloud: cannot restore JVM timer slack");
     const char *home = getenv("JAVA_HOME");
     if (!home || home[0] != '/') return 2;
     char path[4096];

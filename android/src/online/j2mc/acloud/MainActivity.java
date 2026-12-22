@@ -127,9 +127,16 @@ public final class MainActivity extends Panel {
         updates=new AppUpdates(this,saved);
         draw(saved==null?0:saved.getInt("tab"));
         if (saved==null) updates.check(false);
+        if (account==null && !locked()) background(()->{
+            try { account=new AccountStore(this).load(); }
+            catch(Exception e) {
+                new AccountStore(this).clear();
+                runOnUiThread(()->toast("Không đọc được phiên đã lưu. Hãy đăng nhập lại."));
+            }
+        });
     }
     @Override public void onSaveInstanceState(Bundle b) { super.onSaveInstanceState(b); b.putInt("tab",tab); updates.save(b); }
-    @Override public void onResume() { super.onResume(); updates.resume(); clock.post(tick); }
+    @Override public void onResume() { super.onResume(); updates.resume(); if (tab==3) draw(3); clock.post(tick); }
     @Override public void onPause() { updates.pause(); clock.removeCallbacks(tick); super.onPause(); }
     @Override public void onDestroy() { updates.close(); super.onDestroy(); }
     boolean canInstall() { return !locked() && instance==null && !updates.installing(); }
@@ -338,7 +345,37 @@ public final class MainActivity extends Panel {
         super.onRequestPermissionsResult(request,permissions,grants);
         if (request==8) launch();
     }
+    private boolean batteryUnrestricted() {
+        return getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(getPackageName());
+    }
+    private void backgroundSettings() {
+        try {
+            Intent intent=batteryUnrestricted()
+                ?new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:"+getPackageName()))
+                :new Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                    Uri.parse("package:"+getPackageName()));
+            startActivity(intent);
+        } catch(ActivityNotFoundException e) {
+            try { startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.parse("package:"+getPackageName()))); }
+            catch(ActivityNotFoundException missing) { toast("Mở cài đặt hệ thống và cho phép Acloud chạy nền."); }
+        }
+    }
     private void startPaper() {
+        if (!batteryUnrestricted() && !prefs.getBoolean("background-explained",false)) {
+            new AlertDialog.Builder(this).setTitle("Cho phép máy chủ chạy nền")
+                .setMessage("Để máy chủ tiếp tục chạy khi về màn hình chính, mở Minecraft hoặc tắt màn hình, hãy cho phép Acloud sử dụng pin không hạn chế. Sau khi cấp quyền, quay lại bấm Khởi động. Bạn có thể chỉnh lại trong Cấu hình.")
+                .setNegativeButton("Để sau",(d,w)->{
+                    prefs.edit().putBoolean("background-explained",true).apply(); startPaperNow();
+                }).setPositiveButton("Mở cài đặt",(d,w)->{
+                    prefs.edit().putBoolean("background-explained",true).apply(); backgroundSettings();
+                }).show();
+            return;
+        }
+        startPaperNow();
+    }
+    private void startPaperNow() {
         if (updates.installing() || !busy.compareAndSet(false,true)) return;
         synchronized(logs) { logs.setLength(0); logVersion++; }
         try {
@@ -502,17 +539,26 @@ public final class MainActivity extends Panel {
         EditText user=field("Tên đăng nhập",false), pass=field("Mật khẩu",true);
         pass.setSaveEnabled(false);
         add(form,user,0); add(form,pass,8);
-        tip(form,"panel.j2mc.online · Phiên được giữ trong bộ nhớ khi ứng dụng còn chạy.");
+        tip(form,"Phiên đăng nhập được lưu mã hóa trên thiết bị. Ứng dụng không lưu mật khẩu.");
         new AlertDialog.Builder(this).setTitle("Đăng nhập Acloud").setView(form).setNegativeButton("Hủy",null)
             .setPositiveButton("Đăng nhập",(d,w)->{
                 String login=user.getText().toString().trim().toLowerCase(Locale.ROOT);
                 String secret=pass.getText().toString();
                 pass.setText("");
-                background(()->account=Account.login(login,secret));
+                background(()->{
+                    Account next=Account.login(login,secret);
+                    try { new AccountStore(this).save(next); }
+                    catch(Exception e) {
+                        try { next.logout(); } catch(Exception ignored) {}
+                        throw new IOException("Không lưu được phiên đăng nhập. Hãy thử lại.");
+                    }
+                    account=next;
+                });
             }).show();
     }
     private void logout() {
         background(()->{
+            new AccountStore(this).clear();
             Account old=account; account=null;
             if (old!=null) old.logout();
         });
@@ -577,6 +623,13 @@ public final class MainActivity extends Panel {
         add(form,field,6);
     }
     private void settings() {
+        LinearLayout background=card();
+        add(background,label("Chạy nền",17,TEXT,true),0);
+        tip(background,batteryUnrestricted()
+            ?"Đã được miễn tối ưu pin. Nếu máy vẫn dừng khi chuyển ứng dụng, hãy cho phép hoạt động nền trong cài đặt của điện thoại."
+            :"Tối ưu pin có thể làm giảm TPS và ngắt relay khi về màn hình chính hoặc mở Minecraft.");
+        add(background,button("Cài đặt chạy nền",SOFT,this::backgroundSettings),10);
+
         LinearLayout mode=card(), row=box(true);
         heading(row,R.drawable.ic_globe,"Java + Bedrock");
         Switch toggle=new Switch(this);

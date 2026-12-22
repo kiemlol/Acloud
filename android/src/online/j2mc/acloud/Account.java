@@ -5,7 +5,7 @@ import java.util.concurrent.TimeUnit;
 import okhttp3.*;
 import org.json.JSONObject;
 
-/** Credentials stay in memory and never enter the Paper process, arguments or files. */
+/** The password is never retained. Only the session is saved by AccountStore. */
 final class Account {
     static final String ORIGIN="https://panel.j2mc.online";
     static final OkHttpClient HTTP=new OkHttpClient.Builder().followRedirects(false)
@@ -13,9 +13,12 @@ final class Account {
     final String user, pin;
     final Request socket;
     final boolean bedrock;
-    private final String cookie;
+    final String cookie;
 
-    private Account(String user,String pin,String cookie,boolean bedrock) {
+    Account(String user,String pin,String cookie,boolean bedrock) {
+        if (!user.matches("[a-z0-9_-]{1,48}") || !pin.matches("[a-f0-9]{64}") ||
+                !cookie.matches("__Host-acloud=[a-f0-9]{64}"))
+            throw new IllegalArgumentException("Phiên đăng nhập không hợp lệ.");
         this.bedrock=bedrock;
         this.user=user;
         this.pin=pin;
@@ -26,15 +29,27 @@ final class Account {
         return new Request.Builder().url(ORIGIN+path).header("Origin",ORIGIN);
     }
     static Account login(String username,String password) throws Exception {
-        String json=new JSONObject().put("user",username).put("password",password).put("remember",false).toString();
+        return login(HTTP,username,password);
+    }
+    static Account login(OkHttpClient http,String username,String password) throws Exception {
+        String json=new JSONObject().put("user",username).put("password",password).put("remember",true).toString();
         String cookie;
-        try (Response r=HTTP.newCall(base("/auth/login").post(RequestBody.create(MediaType.parse("application/json"),json)).build()).execute()) {
+        try (Response r=http.newCall(base("/auth/login").post(RequestBody.create(MediaType.parse("application/json"),json)).build()).execute()) {
             if (!r.isSuccessful()) throw new IOException(r.code()==401 ? "Tên đăng nhập hoặc mật khẩu không đúng." :
                 "Không đăng nhập được · HTTP "+r.code());
             cookie=r.header("Set-Cookie","").split(";",2)[0];
             if (!cookie.matches("__Host-acloud=[a-f0-9]{64}")) throw new IOException("Phiên đăng nhập không hợp lệ.");
         }
-        try (Response r=HTTP.newCall(base("/relay/config").header("Cookie",cookie).build()).execute()) {
+        return configuration(http,username,cookie);
+    }
+    Account refresh() throws Exception { return refresh(HTTP); }
+    Account refresh(OkHttpClient http) throws Exception { return configuration(http,user,cookie); }
+    static final class Expired extends IOException {
+        Expired() { super("Phiên đăng nhập đã hết hạn hoặc bị thu hồi. Dừng máy chủ và đăng nhập lại."); }
+    }
+    private static Account configuration(OkHttpClient http,String username,String cookie) throws Exception {
+        try (Response r=http.newCall(base("/relay/config").header("Cookie",cookie).build()).execute()) {
+            if (r.code()==401) throw new Expired();
             if (!r.isSuccessful()) throw new IOException("Không lấy được cấu hình relay.");
             JSONObject config=new JSONObject(r.body().string());
             String pin=config.getString("fingerprint");

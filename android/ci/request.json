@@ -1,5 +1,5 @@
 {
   "mode": "test",
-  "versionCode": 11,
-  "notes": "Thử nghiệm khởi động Paper trên Android. Chuẩn bị bộ nhớ đệm dữ liệu khối trước tick đầu tiên, hiển thị tiến trình và chỉ mở relay khi tick đầu tiên hoàn tất. Không cập nhật kênh ổn định."
+  "versionCode": 12,
+  "notes": "Thử nghiệm sửa mất đăng nhập khi mở lại ứng dụng. Lưu phiên mã hóa trên thiết bị, giữ phiên khi mất mạng và xác thực lại khi nối relay. Khôi phục thời gian đánh thức Java, giữ Wi-Fi và bổ sung cài đặt chạy nền khi về Home hoặc mở Minecraft. Cần kiểm chứng TPS trên điện thoại thật. Không cập nhật kênh ổn định."
 }
