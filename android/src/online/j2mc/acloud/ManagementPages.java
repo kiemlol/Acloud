@@ -215,6 +215,7 @@ final class ManagementPages {
     private void createBackup(boolean worldsOnly) {
         File server=ui.currentServer(), directory=backupDirectory();
         ui.managementTask(()->{
+            ServerService.flushFilesIfStopped(ui,ui.currentId());
             BackupStore.create(server,directory,worldsOnly,false);
             ui.runOnUiThread(()->ui.toast("Đã tạo bản sao. Dùng Xuất ZIP để lưu ra ngoài ứng dụng."));
         });
@@ -225,6 +226,7 @@ final class ManagementPages {
         confirm("Khôi phục "+(worldsOnly?"thế giới?":"máy chủ?"),
             (worldsOnly?"Thay thế các thế giới hiện tại và giữ plugin/cấu hình khác.":"Thay toàn bộ world, plugin và cấu hình máy chủ đang chọn.")+
             " Ứng dụng sẽ tạo bản sao trước khi khôi phục. Chỉ dùng ZIP bạn tin tưởng.",()->ui.managementTask(()->{
+                ServerService.flushFilesIfStopped(ui,ui.currentId());
                 File safe=ServerFiles.resolve(directory,file.getName());
                 try (InputStream in=Files.newInputStream(safe.toPath(),LinkOption.NOFOLLOW_LINKS)) {
                     BackupStore.restore(server,directory,in,worldsOnly,ServerService::log);
@@ -275,6 +277,7 @@ final class ManagementPages {
         boolean worldsOnly=picker.getBoolean("worldsOnly",false);
         File server=ui.currentServer(), directory=backupDirectory();
         ui.managementTask(()->{
+            ServerService.flushFilesIfStopped(ui,ui.currentId());
             if (request==IMPORT_BACKUP) {
                 try (InputStream in=ui.getContentResolver().openInputStream(uri)) {
                     if (in==null) throw new IOException("Không mở được ZIP.");

@@ -546,7 +546,7 @@ public final class MainActivity extends Panel {
         editing=true;
         draw(tab);
         io.execute(()->{
-            try { synchronized(FileWorkspace.class) { flushFilesIfStopped(this,id);work.run(); } }
+            try { synchronized(FileWorkspace.class) { work.run(); } }
             catch(Exception e) { runOnUiThread(()->error(e)); }
             finally { runOnUiThread(()->{editing=false; if (!isDestroyed()) draw(tab);}); }
         });
@@ -563,6 +563,7 @@ public final class MainActivity extends Panel {
             background(()->{
                 try (OutputStream out=getContentResolver().openOutputStream(uri,"wt")) {
                     if (out==null) throw new IOException("Không thể ghi tệp.");
+                    flushFilesIfStopped(this,id);
                     FilesHelper.backup(server,out);
                 }
                 runOnUiThread(()->toast("Đã xuất bản sao lưu ZIP."));
@@ -581,6 +582,7 @@ public final class MainActivity extends Panel {
             }
             try (InputStream in=getContentResolver().openInputStream(uri)) {
                 if (in==null) throw new IOException("Không mở được tệp.");
+                flushFilesIfStopped(this,id);
                 FilesHelper.install(dir,filename,in);
             }
             runOnUiThread(()->toast("Đã cài "+filename));
