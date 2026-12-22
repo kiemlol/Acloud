@@ -36,13 +36,5 @@ aapt2 dump badging "$apk" > "$tmp/info"
 grep -F "package: name='online.j2mc.acloud' versionCode='$CODE' versionName='$VERSION'" "$tmp/info"
 unzip -p "$apk" classes.dex > "$tmp/classes.dex"
 dexdump -d "$tmp/classes.dex" | grep -a 'const-string' > "$tmp/strings"
-stable='https://github.com/kiemlol/Acloud/releases/download/android-stable/latest.json'
-test_feed='test-latest.json'
-if [[ $MODE == release ]]; then
-  grep -Fq "$stable" "$tmp/strings"
-  if grep -Fq "$test_feed" "$tmp/strings"; then exit 1; fi
-else
-  grep -Fq "$test_feed" "$tmp/strings"
-  if grep -Fq "$stable" "$tmp/strings"; then exit 1; fi
-fi
+python3 ci/check-channel.py "$MODE" "$tmp/strings"
 sha256sum "$apk" >> "$GITHUB_STEP_SUMMARY"

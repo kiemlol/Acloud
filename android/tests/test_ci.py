@@ -45,5 +45,39 @@ class RequestTest(unittest.TestCase):
             self.assertFalse(self.output.exists())
 
 
+class ChannelCheckTest(unittest.TestCase):
+    stable = "https://github.com/kiemlol/Acloud/releases/download/android-stable/latest.json"
+    test_url = "https://localhost:9443/test-latest.json"
+    help_text = "Cần URL HTTPS kết thúc bằng /test-latest.json."
+
+    def check_channel(self, mode, literals):
+        with tempfile.TemporaryDirectory() as folder:
+            strings = Path(folder) / "strings"
+            strings.write_text("\n".join(
+                f'000000: 1a00 0000 |0000: const-string v0, "{value}" // string@0000'
+                for value in literals
+            ))
+            script = Path(__file__).resolve().parents[1] / "ci/check-channel.py"
+            return subprocess.run([sys.executable, str(script), mode, str(strings)],
+                                  capture_output=True, check=False).returncode
+
+    def test_release_accepts_unreachable_help_text(self):
+        self.assertEqual(self.check_channel("release", [self.stable, self.help_text]), 0)
+
+    def test_test_channels_use_test_endpoint(self):
+        for mode in ("test", "preview"):
+            self.assertEqual(self.check_channel(mode, [self.test_url, self.help_text]), 0)
+
+    def test_rejects_both_endpoints(self):
+        for mode in ("release", "test", "preview"):
+            self.assertNotEqual(self.check_channel(mode, [self.stable, self.test_url]), 0)
+
+    def test_rejects_missing_or_wrong_endpoint(self):
+        for mode in ("release", "test", "preview"):
+            self.assertNotEqual(self.check_channel(mode, [self.help_text]), 0)
+        self.assertNotEqual(self.check_channel("release", [self.test_url]), 0)
+        self.assertNotEqual(self.check_channel("test", [self.stable]), 0)
+
+
 if __name__ == "__main__":
     unittest.main()
