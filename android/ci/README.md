@@ -69,3 +69,19 @@ An APK alone does not change the stable feed. Previous manifests remain on
 android-stable as previous-*.json. Restore a known-good one as latest.json
 if a switch was interrupted, first checking that no newer offer was made.
 Installed updates require a higher versionCode to roll forward.
+
+## Sharing an approved test APK without a GitHub login
+
+After the owner requests a durable public test link, change `share-test.json`
+on a topic branch and push it into `ci/android`. This triggers
+`android-test-share.yml`, which downloads an existing signed test artifact.
+It verifies the source run, test request, package metadata, original signing
+certificate and exact APK digest before uploading a separate prerelease.
+The public asset is downloaded again and compared with the signed artifact.
+This job has no signing keys and does not build an APK. It never selects a
+latest release or updates the stable manifest. Leave `request.json` unchanged
+when sharing an existing build so another build is not started.
+
+A prerelease asset link has no Actions artifact expiry and supports anonymous
+downloads while the repository, release and asset remain available. Physical
+device testing is still required before an official release.

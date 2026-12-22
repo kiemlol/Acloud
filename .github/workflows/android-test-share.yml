@@ -1,0 +1,24 @@
+name: Share signed Android test
+on:
+  push:
+    branches: [ci/android]
+    paths: [android/ci/share-test.json]
+permissions:
+  contents: read
+jobs:
+  share:
+    if: github.repository == 'kiemlol/Acloud'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          sparse-checkout: android/ci
+      - name: Verify the approved APK and publish a separate prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash android/ci/share-test.sh
