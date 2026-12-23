@@ -1,5 +1,5 @@
 {
-  "mode": "release",
-  "versionCode": 17,
-  "notes": "Acloud Android 0.3.6\n\n• Trong Tệp, nhấn ＋ để nhập nhiều tệp hoặc cả thư mục từ điện thoại. Với tên trùng, bạn có thể giữ cả hai, bỏ qua hoặc ghi đè. Vẫn hỗ trợ giải nén ZIP.\n• Sửa văn bản UTF-8 đến 4 MiB. Khi máy chủ đang chạy, khởi động lại để áp dụng thay đổi.\n• Sao lưu toàn bộ thư mục máy chủ thành ZIP. Mỗi máy chủ giữ 3 bản mới nhất. Tải về những bản bạn muốn giữ lâu hơn.\n• Chỉ khôi phục khi máy chủ đã dừng hẳn. Khôi phục thay toàn bộ tệp hiện tại, bao gồm world và plugin. Hãy sao lưu trước khi khôi phục. ZIP từ bản cũ vẫn có thể tải về.\n\nCài đè lên bản chính thức, không gỡ ứng dụng. Đã kiểm thử tự động, chưa kiểm chứng trên điện thoại thật."
+  "mode": "preview",
+  "versionCode": 18,
+  "notes": "Bản xem trước cửa hàng plugin cho Paper 1.21.4. Mở Plugin → Cửa hàng để duyệt Modrinth hoặc SpigotMC, tìm theo tên và cài JAR trực tiếp khi nguồn hỗ trợ. Plugin cài khi đang chạy sẽ chờ khởi động lại. Vẫn hỗ trợ cài JAR thủ công. Không phát hành chính thức."
 }

@@ -64,6 +64,32 @@ The Console trash icon clears the in-memory display only.
    plugin credentials and logs. Uninstalling the app erases its private files.
    See the snapshot and restore details below.
 
+## Plugin store (preview)
+
+Open **Plugin → Cửa hàng** and choose Modrinth or SpigotMC. Browse by
+download count or enter a plugin name and tap **Tìm**. Use the globe to
+review the publisher's project, compatibility and dependencies. **Cài plugin**
+shows the selected server, source and build before downloading. The installed
+tab keeps manual JAR installation, disable, enable and remove actions.
+The store uses only public HTTPS endpoints. Its requests contain search terms,
+pagination and catalog identifiers, never Acloud session credentials.
+
+- Modrinth v2 filters by plugin loader and the pinned game version. Installation
+  requires a matching stable release, a primary JAR and matching size and SHA-512.
+- SpigotMC metadata is served by the unofficial Spiget API. A tested 1.21
+  series label does not establish exact 1.21.4 support. Direct downloads use
+  the latest hosted free JAR, without a publisher-provided digest. External
+  downloads and premium listings link to the original project page.
+- Both paths enforce a 128 MiB download limit, check the plugin descriptor,
+  declared API version and main class against Java 21, and refuse duplicate
+  plugin names including disabled and queued JARs. These checks cannot
+  establish safety or runtime compatibility. Install dependencies separately.
+  Plugins can access private app data and the network.
+- The selected server receives the JAR via the Files journal. While Paper
+  runs the active folder stays unchanged until the next start or restart.
+  With Paper stopped the app applies it immediately. Nothing is uploaded to
+  the panel or relay. No downloaded plugin code is included in the APK.
+
 ## Playing together on Java and Bedrock
 
 1. Stop the server. Under **Cấu hình**, enable **Java + Bedrock** for this

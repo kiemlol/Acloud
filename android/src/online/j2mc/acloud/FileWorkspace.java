@@ -170,6 +170,22 @@ final class FileWorkspace {
         Comparator<Entry> order=Comparator.comparing(e->e.name.toLowerCase(Locale.ROOT));if(descending)order=order.reversed();
         entries.sort(Comparator.<Entry,Boolean>comparing(e->!e.directory).thenComparing(order));return entries;
     }}
+    boolean hasPlugin(String name) throws IOException {synchronized(FileWorkspace.class){
+        Queue q=read();
+        Node dir=node("plugins",q);
+        if(dir==null)return false;
+        if(!dir.directory)throw new IOException("Đường dẫn plugins không phải thư mục.");
+        for(Entry entry:list("plugins","",false)) {
+            String filename=entry.name.replaceFirst("(?i)[.]off$","");
+            if(filename.equalsIgnoreCase(name+".jar"))return true;
+            if(entry.directory||!filename.toLowerCase(Locale.ROOT).endsWith(".jar"))continue;
+            Node effective=node(entry.path,q);
+            if(effective==null||effective.file==null)continue;
+            try {if(name.equalsIgnoreCase(PluginJar.inspect(effective.file,false).name))return true;}
+            catch(IOException invalid) { /* Unreadable third-party JARs still reserve their filenames. */ }
+        }
+        return false;
+    }}
     private static String revision(File file) throws IOException {
         try {
             MessageDigest digest=MessageDigest.getInstance("SHA-256");

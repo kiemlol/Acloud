@@ -18,6 +18,7 @@ import static online.j2mc.acloud.ServerService.*;
 public final class MainActivity extends Panel {
     private AppUpdates updates;
     private ManagementPages management;
+    private PluginShop shop;
     private final Handler clock=new Handler(Looper.getMainLooper());
     private static final String[] tabs={"Tổng quan","Console","Plugin","Cấu hình","Cài đặt","Người chơi","Hiệu suất","Tệp","Sao lưu","Tài khoản","Hướng dẫn"};
     private static final int[] icons={R.drawable.ic_grid,R.drawable.ic_terminal,R.drawable.ic_plug,R.drawable.ic_sliders,R.drawable.ic_gear,R.drawable.ic_users,R.drawable.ic_pulse,R.drawable.ic_folder,R.drawable.ic_archive,R.drawable.ic_gear,R.drawable.ic_info};
@@ -125,6 +126,7 @@ public final class MainActivity extends Panel {
         scroll.addView(body);
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         setContentView(root);
+        shop=new PluginShop(this,saved);
         management=new ManagementPages(this);
         management.restore(saved);
         updates=new AppUpdates(this,saved);
@@ -138,10 +140,10 @@ public final class MainActivity extends Panel {
             }
         });
     }
-    @Override public void onSaveInstanceState(Bundle b) { super.onSaveInstanceState(b); b.putInt("tab",tab); updates.save(b); management.save(b); }
+    @Override public void onSaveInstanceState(Bundle b) { super.onSaveInstanceState(b); b.putInt("tab",tab); updates.save(b); management.save(b); shop.save(b); }
     @Override public void onResume() { super.onResume(); updates.resume(); if (tab==3 || tab==7) draw(tab); clock.post(tick); }
     @Override public void onPause() { updates.pause(); clock.removeCallbacks(tick); super.onPause(); }
-    @Override public void onDestroy() { updates.close(); management.close(); super.onDestroy(); }
+    @Override public void onDestroy() { updates.close(); management.close(); shop.close(); super.onDestroy(); }
     boolean canInstall() { return !locked() && instance==null && !updates.installing(); }
     private final Runnable tick=new Runnable() {
         public void run() {
@@ -155,6 +157,7 @@ public final class MainActivity extends Panel {
         tab=page;
         wasBusy=busy.get();
         wasEditing=editing;
+        shop.detach();
         body.removeAllViews();
         lastState=null;
         title.setText(tabs[page]);
@@ -440,7 +443,9 @@ public final class MainActivity extends Panel {
         input.setOnEditorActionListener((v,a,e)->{send.run();return true;});
         row.addView(action(R.drawable.ic_send,"Gửi lệnh",LILAC,send)); add(panel,row,0);
     }
+    String serverName() { return name(); }
     private void pluginPage() {
+        if(shop.show())return;
         File[] files=plugins().listFiles(f->f.isFile() && f.getName().matches("(?i).+[.]jar([.]off)?"));
         LinearLayout panel=card(), heading=box(true);
         heading(heading,R.drawable.ic_plug,"Plugin máy chủ");
@@ -453,13 +458,13 @@ public final class MainActivity extends Panel {
         Button installer=button("Cài plugin từ tệp .jar",ACCENT,this::installPlugin);
         decorate(installer,R.drawable.ic_upload,TEXT);
         enable(installer,!locked()); add(panel,installer,18);
-        tip(panel,locked()?"Dừng máy chủ trước khi chỉnh sửa plugin.":"Chọn plugin Paper hoặc Spigot tương thích với 1.21.4. Tối đa 128 MiB mỗi tệp.");
+        tip(panel,locked()?"Dừng máy chủ để bật, tắt, gỡ hoặc cài từ tệp. Cửa hàng vẫn cho phép cài chờ khởi động lại.":"Chọn plugin Paper hoặc Spigot tương thích với 1.21.4. Tối đa 128 MiB mỗi tệp.");
         if (files==null || files.length==0) {
             LinearLayout empty=card(); empty.setGravity(Gravity.CENTER_HORIZONTAL); pad(empty,24,30);
             empty.addView(tile(R.drawable.ic_plug,LILAC,46));
-            TextView text=label("Chưa có plugin",17,TEXT,true);
+            TextView text=label("Chưa có plugin đã cài",17,TEXT,true);
             text.setGravity(Gravity.CENTER); add(empty,text,14);
-            text=label("Plugin bạn cài sẽ xuất hiện ở đây. Bạn có thể bật, tắt hoặc gỡ từng tệp.",13,DIM,false);
+            text=label("Mở Cửa hàng để tìm plugin trên Modrinth hoặc SpigotMC. Bạn cũng có thể cài từ tệp JAR.",13,DIM,false);
             text.setGravity(Gravity.CENTER); add(empty,text,8);
             return;
         }

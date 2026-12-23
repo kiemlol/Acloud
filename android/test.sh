@@ -11,7 +11,7 @@ while read -r name uri hash; do
     echo "$hash  $jar" | sha256sum -c -
 done < tests/dependencies.lock
 classpath="$work:$PWD/build/deps/*:$PWD/build/test-deps/*"
-javac -Xlint:-options --release 8 -encoding UTF-8 -cp "$classpath" -d "$work" src/online/j2mc/acloud/{Installer,FilesHelper,Tunnel,Readings,BedrockTunnel,Crossplay,UpdateStop,PaperStartup,Account,SessionCodec,ServerFiles,BackupStore,RestoreTransaction,WorldLocks,PlayerSnapshot,PlayerCommands,MetricHistory,LocalImport,FileWorkspace,RestartPlan,EditorText}.java tests/*.java
+javac -Xlint:-options --release 8 -encoding UTF-8 -cp "$classpath" -d "$work" src/online/j2mc/acloud/{Installer,FilesHelper,Tunnel,Readings,BedrockTunnel,Crossplay,UpdateStop,PaperStartup,Account,SessionCodec,ServerFiles,BackupStore,RestoreTransaction,WorldLocks,PlayerSnapshot,PlayerCommands,MetricHistory,LocalImport,FileWorkspace,RestartPlan,EditorText,PluginJar,PluginCatalog}.java tests/*.java
 javac --release 21 -encoding UTF-8 -d "$work" metrics/StartupWatch.java tests/metrics/StartupWatchTest.java
 java -cp "$classpath" online.j2mc.dashboard.StartupWatchTest
 java -cp "$classpath" online.j2mc.acloud.AccountTest "$work"
@@ -24,6 +24,7 @@ java -cp "$classpath" online.j2mc.acloud.ReadingsTest
 java -cp "$classpath" online.j2mc.acloud.UpdateStopTest
 java -cp "$classpath" online.j2mc.acloud.CrossplayTest "$work/profiles"
 java -cp "$classpath" online.j2mc.acloud.PluginTest "$work/test-world"
+java -cp "$classpath" online.j2mc.acloud.PluginShopTest "$work/plugin-shop"
 node tests/tunnel.mjs "$classpath"
 if [[ ${1:-} == --runtime ]]; then
     # Downloads verified Java, Paper and server artifacts. No EULA acceptance.
